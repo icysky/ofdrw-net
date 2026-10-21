@@ -224,6 +224,14 @@ public class OFDArchiveConverter
         new ImageResourceRegHandler(),
 
         // 6. 内容处理
+        new PageBlockFlattenHandler(),
+        new ClipAreaHandler(),
+        new ImageConvertHandler(),
+        new LayerNameHandler(),
         new ImageInterpolateHandler(),
+
+        // 7. 属性清理
+        new CleanStrokeAttrHandler(),
+        new CleanFillAttrHandler(),
     };
 }

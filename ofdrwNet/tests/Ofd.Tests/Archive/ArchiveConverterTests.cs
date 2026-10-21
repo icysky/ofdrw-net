@@ -260,6 +260,45 @@ public class ArchiveConverterTests : IDisposable
     }
 
     [Fact]
+    public void Layer_names_are_made_unique()
+    {
+        string src = BuildDoc("layer-src.ofd");
+        string injected = RewriteEntry(src, "Doc_0/Pages/Page_0/Content.xml", xml =>
+        {
+            // 给现有 Layer 命名，并追加一个同名 Layer
+            string named = xml.Replace("<ofd:Layer", "<ofd:Layer Name=\"L\"");
+            return named.Replace("</ofd:Content>", "<ofd:Layer Name=\"L\"></ofd:Layer></ofd:Content>");
+        });
+
+        string dst = Path.Combine(_root, "layer-out.ofd");
+        new OFDArchiveConverter().Convert(injected, dst);
+
+        string content = PageXml(dst);
+        Assert.Contains("Name=\"L\"", content);
+        Assert.Contains("Name=\"L_2\"", content);
+    }
+
+    [Fact]
+    public void Zero_area_clip_is_removed_and_object_hidden()
+    {
+        string src = BuildDoc("clip-src.ofd");
+        string injected = RewriteEntry(src, "Doc_0/Pages/Page_0/Content.xml", xml =>
+            xml.Replace("</ofd:Content>",
+                "<ofd:ClipArea ID=\"900\" Boundary=\"0 0 0 0\"></ofd:ClipArea>" +
+                "<ofd:PathObject ID=\"901\" Clip=\"900\" Boundary=\"0 0 1 1\"></ofd:PathObject>" +
+                "</ofd:Content>"));
+
+        Assert.Contains("ClipArea", PageXml(injected));
+
+        string dst = Path.Combine(_root, "clip-out.ofd");
+        new OFDArchiveConverter().Convert(injected, dst);
+
+        string content = PageXml(dst);
+        Assert.DoesNotContain("ClipArea", content);
+        Assert.Contains("Visible=\"false\"", content);
+    }
+
+    [Fact]
     public void Doc_type_handler_alone_is_idempotent()
     {
         string src = BuildDoc("idem.ofd");
