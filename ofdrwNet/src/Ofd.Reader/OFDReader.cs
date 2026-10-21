@@ -663,12 +663,72 @@ public class OFDReader : IDisposable
     // ==================== 签章 ====================
 
     /// <summary>
-    /// 获取默认文档中的签章信息。
+    /// 获取默认文档中的签章信息（解析 SignedValue.dat，提取印章图片）。
     /// </summary>
-    /// <remarks>TODO(P3-ses)：依赖电子印章 SES 解析（SESVersionHolder/VersionParser），随 P3 签名链路实现。</remarks>
     public List<StampAnnotEntity> GetStampAnnots()
     {
-        throw new NotSupportedException("签章信息解析依赖 SES（P3 签名链路），TODO(P3-ses)");
+        if (!HasSignature())
+        {
+            // 没有签名时返回空集合，防止 NPE（Java 同）
+            return new List<StampAnnotEntity>();
+        }
+
+        try
+        {
+            Rl.Save();
+
+            var sigFileList = GetDefaultSignatures();
+            if (sigFileList == null) return new List<StampAnnotEntity>();
+
+            var signaturesLoc = GetDefaultDocSignaturesPath();
+            if (signaturesLoc == null) return new List<StampAnnotEntity>();
+
+            // 切换目录到 Signatures.xml 所在目录
+            Rl.Cd(signaturesLoc.Parent());
+
+            var sigInfoList = sigFileList.GetSignatures();
+            var res = new List<StampAnnotEntity>(sigInfoList.Count);
+
+            foreach (var sigInfoItem in sigInfoList)
+            {
+                var signatureBaseLoc = sigInfoItem.GetBaseLoc();
+                if (signatureBaseLoc == null) continue;
+
+                Rl.Save();
+                try
+                {
+                    // 签名描述文件
+                    var sigDesp = Rl.Get(signatureBaseLoc, e => new Ofd.Core.Signatures.Sig.Signature(e));
+                    try
+                    {
+                        Rl.Cd(signatureBaseLoc.Parent());
+                        var signedValueLoc = sigDesp.GetSignedValue();
+                        if (signedValueLoc == null) continue;
+
+                        Rl.Cd(signedValueLoc.Parent());
+                        string signedValueFile = Rl.GetFile(signedValueLoc);
+
+                        // 解析电子签章（SES）
+                        var holder = Ofd.Gm.Ses.Parse.VersionParser
+                            .ParseSesSignatureVersion(File.ReadAllBytes(signedValueFile));
+                        res.Add(new StampAnnotEntity(holder, sigDesp.GetSignedInfo()));
+                    }
+                    finally
+                    {
+                        Rl.Restore();
+                    }
+                }
+                catch (Exception)
+                {
+                    // 忽略错误：文件不存在、或签名值不是电子印章（普通电子签名值）
+                }
+            }
+            return res;
+        }
+        finally
+        {
+            Rl.Restore();
+        }
     }
 
     // ==================== 关闭 ====================
