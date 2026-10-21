@@ -443,7 +443,7 @@ public class Div : IRenderPrepare, IElementSplit
         _margin[0] + _margin[2] + (_padding[0] + _padding[2]) + (_border[0] + _border[2]);
 
     /// <summary>计算尺寸（宽高未设置时返回空矩形；超出版心时收缩宽度）。</summary>
-    public Rectangle DoPrepare(double? widthLimit)
+    public virtual Rectangle DoPrepare(double? widthLimit)
     {
         if (_height == null || _width == null) return Rectangle.Empty;
         if (widthLimit == null) throw new ArgumentNullException(nameof(widthLimit));
@@ -594,7 +594,7 @@ public class Div : IRenderPrepare, IElementSplit
     /// <summary>
     /// 内容分割调整：div1 无下边、总高为切分高度；div2 无上边、高为剩余高度。
     /// </summary>
-    public Div[] ContentSplitAdjust(double sHeight, Div div1, Div div2)
+    public virtual Div[] ContentSplitAdjust(double sHeight, Div div1, Div div2)
     {
         double h1 = sHeight - (div1.GetMarginTop() + div1.GetBorderTop() + div1.GetPaddingTop());
         div1.SetHeight(h1).SetMarginBottom(0d).SetBorderBottom(0d).SetPaddingBottom(0d);
