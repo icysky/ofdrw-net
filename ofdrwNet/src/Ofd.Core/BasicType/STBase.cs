@@ -69,6 +69,11 @@ public abstract class STBase
     }
 
     /// <summary>
+    /// 转换为简单 OFD 元素（Java STBase.getElement(name)）。
+    /// </summary>
+    public OFDSimpleTypeElement GetElement(string name) => new(name, ToString());
+
+    /// <summary>
     /// 字符串转 double，解析失败时按 Java STBase.num 语义"尽力解析"：
     /// 过滤仅保留 - + . 数字后重试，再失败返回 0。
     /// </summary>

@@ -66,7 +66,7 @@ public static class DomParser
                     if (root == null)
                         root = el;
                     else if (stack.Count > 0)
-                        stack.Peek().Kids.Add(el);
+                        stack.Peek().Add(el); // 走 Add 维护 Parent 双向链
                     if (!reader.IsEmptyElement)
                         stack.Push(el);
                     break;

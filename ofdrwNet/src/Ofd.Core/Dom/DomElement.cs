@@ -14,6 +14,9 @@ public sealed class DomElement : DomNode
     /// <summary>属性（有序，K 为完整 QName 字符串，如 "ofd:DocType"）。</summary>
     public List<(string K, string V)> Attrs { get; } = new();
 
+    /// <summary>父元素（根为 null；dom4j 树双向语义）。</summary>
+    public DomElement? Parent { get; private set; }
+
     /// <summary>子节点（有序，可为 DomElement/DomText/DomCData/DomComment）。</summary>
     public List<DomNode> Kids { get; } = new();
 
@@ -26,11 +29,23 @@ public sealed class DomElement : DomNode
         Uri = uri;
     }
 
-    /// <summary>追加子元素并返回该子元素（链式，对应 dom4j addElement 用法）。</summary>
+    /// <summary>
+    /// 追加子元素并返回该子元素（dom4j add 语义：若子元素已有父则先脱离原父）。
+    /// </summary>
     public DomElement Add(DomElement child)
     {
+        child.Detach();
         Kids.Add(child);
+        child.Parent = this;
         return child;
+    }
+
+    /// <summary>从父元素脱离（dom4j detach 语义；无父时为空操作）。</summary>
+    public void Detach()
+    {
+        if (Parent == null) return;
+        Parent.Kids.Remove(this);
+        Parent = null;
     }
 
     public DomElement AddText(string text)
