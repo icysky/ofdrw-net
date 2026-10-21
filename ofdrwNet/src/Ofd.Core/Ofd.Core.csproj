@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 地基：基础类型 / 轻量 Dom（dom4j 字节兼容）/ CT 对象模型。零第三方依赖。 -->
+</Project>

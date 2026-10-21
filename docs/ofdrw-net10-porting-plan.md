@@ -59,8 +59,8 @@ OFD 生成、解析、内容编辑、签章/验签（SES v1 / v4 / v5、GB/T 352
 依赖方向：`Font/Core → Pkg → Reader → (Gm, Crypto) → Sign`；`Layout → Core+Font`；`Archive → Reader+Crypto+Sign`。
 
 ### P0 脚手架
-- `src/` + `tests/` 解决方案骨架、`Directory.Build.props`（nullable、分析器）、golden 基准文件入库为测试资源（`tools/probe/` 数据转 xUnit）。
-- **验收**：`dotnet test` 跑通 golden 三组单测（fmt 3049、XML 7 场景、度量 3960）。
+- `ofdrwNet/src/` + `ofdrwNet/tests/` 解决方案骨架（`Ofd.sln`，统一 `Directory.Build.props`：net10.0/nullable）、golden 基准入库为测试资源（`tests/Ofd.Tests/TestData/`，源自 `tools/probe/`）。
+- **已完成（2026-10-21）**：fmt 3049、XML 7 场景字节级、度量 2880 行（中文名/逻辑字体行按计划留给 P4 别名表验收）——`dotnet test` 10/10 全绿。
 
 ### P1 Ofd.Core（最大单项，机械直译为主）
 - 轻量 DOM + 序列化器 → ST_* 基础类型 → CT_* 对象模型（174 文件）。

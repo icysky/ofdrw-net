@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <Version>0.1.0</Version>
+    <!-- 移植期：与 Java ofdrw 对齐的产物元数据 -->
+    <Product>ofdrwNet</Product>
+    <Description>OFDRW 2.4.x 的 .NET 10 移植（生成/解析/编辑/签章/加密/OFD-A 归档）</Description>
+  </PropertyGroup>
+</Project>
