@@ -233,5 +233,14 @@ public class OFDArchiveConverter
         // 7. 属性清理
         new CleanStrokeAttrHandler(),
         new CleanFillAttrHandler(),
+
+        // 8. 注释处理
+        new AnnotationHandler(),
+
+        // 9. 签名/签章去技术化
+        new SignatureHandler(),
+
+        // 10. 附件处理
+        new AttachmentHandler(),
     };
 }

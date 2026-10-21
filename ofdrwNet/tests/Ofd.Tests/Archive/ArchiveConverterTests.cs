@@ -299,6 +299,69 @@ public class ArchiveConverterTests : IDisposable
     }
 
     [Fact]
+    public void Annotation_is_made_readonly_and_fixed()
+    {
+        // 先生成带注释的文档
+        string baseDoc = Path.Combine(_root, "annot-base.ofd");
+        using (var doc = new OFDDoc(baseDoc))
+            doc.Add(new Paragraph("annot", 4));
+
+        string withAnnot = Path.Combine(_root, "annot-with.ofd");
+        using (var reader = new OFDReader(baseDoc))
+        using (var doc = new OFDDoc(reader, withAnnot))
+        {
+            var annotation = new Ofd.Layout.Edit.Annotation(
+                new Ofd.Core.BasicType.ST_Box(10, 10, 20, 20),
+                Ofd.Core.Annotation.PageAnnot.AnnotType.Path,
+                new NullDrawer());
+            doc.AddAnnotation(1, annotation);
+        }
+
+        string dst = Path.Combine(_root, "annot-out.ofd");
+        new OFDArchiveConverter().Convert(withAnnot, dst);
+
+        var entries = ReadEntries(dst);
+        string annotXml = entries.Where(kv => kv.Key.Contains("Annot_")).Select(kv => Encoding.UTF8.GetString(kv.Value)).First();
+        Assert.Contains("ReadOnly=\"true\"", annotXml);
+        Assert.Contains("NoZoom=\"true\"", annotXml);
+        Assert.Contains("NoRotate=\"true\"", annotXml);
+    }
+
+    [Fact]
+    public void Binary_attachment_is_removed_by_conversion()
+    {
+        string pdf = Path.Combine(_root, "a.pdf");
+        File.WriteAllText(pdf, "pdf-bytes");
+        string txt = Path.Combine(_root, "b.txt");
+        File.WriteAllText(txt, "text-bytes");
+
+        string src = Path.Combine(_root, "att-src.ofd");
+        using (var doc = new OFDDoc(src))
+        {
+            doc.Add(new Paragraph("att", 4));
+            doc.AddAttachment(new Ofd.Layout.Edit.Attachment("规范", pdf).SetFormat("pdf"));
+            doc.AddAttachment(new Ofd.Layout.Edit.Attachment("说明", txt).SetFormat("txt"));
+        }
+
+        string dst = Path.Combine(_root, "att-out.ofd");
+        new OFDArchiveConverter().Convert(src, dst);
+
+        var entries = ReadEntries(dst);
+        string xml = Encoding.UTF8.GetString(entries["Doc_0/Attachments.xml"]);
+
+        Assert.DoesNotContain("规范", xml);
+        Assert.Contains("说明", xml);
+        Assert.DoesNotContain(entries.Keys, k => k.EndsWith("a.pdf"));
+        Assert.Contains(entries.Keys, k => k.EndsWith("b.txt"));
+    }
+
+    /// <summary>空绘制器（注释外观绘制用）。</summary>
+    private sealed class NullDrawer : Ofd.Layout.Element.Canvas.IDrawer
+    {
+        public void Draw(Ofd.Layout.Element.Canvas.DrawContext ctx) { }
+    }
+
+    [Fact]
     public void Doc_type_handler_alone_is_idempotent()
     {
         string src = BuildDoc("idem.ofd");
