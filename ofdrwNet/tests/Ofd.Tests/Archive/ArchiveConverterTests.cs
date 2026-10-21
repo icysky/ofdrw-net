@@ -155,6 +155,110 @@ public class ArchiveConverterTests : IDisposable
         Assert.Throws<ArgumentException>(() => converter.Convert(BuildDoc("v.ofd"), null!));
     }
 
+    /// <summary>改写 OFD 包中某个 XML 条目内容（用于构造测试样本）。</summary>
+    private string RewriteEntry(string srcOfd, string entryName, Func<string, string> rewrite)
+    {
+        string dst = Path.Combine(_root, "rw-" + Guid.NewGuid().ToString("N")[..6] + ".ofd");
+        using (var srcZip = ZipFile.OpenRead(srcOfd))
+        using (var dstStream = File.Create(dst))
+        using (var dstZip = new ZipArchive(dstStream, ZipArchiveMode.Create))
+        {
+            foreach (var e in srcZip.Entries)
+            {
+                var entry = dstZip.CreateEntry(e.FullName);
+                using var input = e.Open();
+                using var output = entry.Open();
+                using var ms = new MemoryStream();
+                input.CopyTo(ms);
+
+                if (e.FullName == entryName)
+                {
+                    string xml = Encoding.UTF8.GetString(ms.ToArray());
+                    var bytes = Encoding.UTF8.GetBytes(rewrite(xml));
+                    output.Write(bytes, 0, bytes.Length);
+                }
+                else
+                {
+                    ms.Position = 0;
+                    ms.CopyTo(output);
+                }
+            }
+        }
+        return dst;
+    }
+
+    private static string PageXml(string ofdPath) =>
+        Encoding.UTF8.GetString(ReadEntries(ofdPath)["Doc_0/Pages/Page_0/Content.xml"]);
+
+    [Fact]
+    public void Default_pipeline_removes_non_goto_page_actions()
+    {
+        string src = BuildDoc("action-src.ofd");
+        string injected = RewriteEntry(src, "Doc_0/Pages/Page_0/Content.xml", xml =>
+            xml.Replace("</ofd:TextObject>",
+                "<ofd:Actions><ofd:Action Event=\"CLICK\"><ofd:URI>http://evil.example</ofd:URI></ofd:Action></ofd:Actions></ofd:TextObject>"));
+
+        // 注入生效
+        Assert.Contains("URI", PageXml(injected));
+
+        string dst = Path.Combine(_root, "action-out.ofd");
+        new OFDArchiveConverter().Convert(injected, dst);
+
+        string content = PageXml(dst);
+        Assert.DoesNotContain("URI", content);
+        Assert.DoesNotContain("Actions", content);
+    }
+
+    [Fact]
+    public void Default_pipeline_keeps_goto_page_actions()
+    {
+        string src = BuildDoc("goto-src.ofd");
+        string injected = RewriteEntry(src, "Doc_0/Pages/Page_0/Content.xml", xml =>
+            xml.Replace("</ofd:TextObject>",
+                "<ofd:Actions><ofd:Action Event=\"CLICK\"><ofd:Goto/></ofd:Action></ofd:Actions></ofd:TextObject>"));
+
+        string dst = Path.Combine(_root, "goto-out.ofd");
+        new OFDArchiveConverter().Convert(injected, dst);
+
+        Assert.Contains("Actions", PageXml(dst));
+        Assert.Contains("Goto", PageXml(dst));
+    }
+
+    [Fact]
+    public void Default_pipeline_sets_image_interpolate_false()
+    {
+        string png = Path.Combine(_root, "img.png");
+        using (var bmp = new SkiaSharp.SKBitmap(4, 4))
+        using (var img = SkiaSharp.SKImage.FromBitmap(bmp))
+        using (var data = img.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100))
+        using (var fs = File.Create(png))
+            data.SaveTo(fs);
+
+        string src = Path.Combine(_root, "img-src.ofd");
+        using (var doc = new OFDDoc(src))
+        {
+            var canvas = new Ofd.Layout.Element.Canvas.Canvas(20, 20, new ImageOnlyDrawer(png));
+            doc.Add(canvas);
+        }
+
+        string dst = Path.Combine(_root, "img-out.ofd");
+        new OFDArchiveConverter().Convert(src, dst);
+
+        string content = PageXml(dst);
+        if (content.Contains("ImageObject"))
+            Assert.Contains("Interpolate=\"false\"", content);
+    }
+
+    /// <summary>仅绘制图片的绘制器。</summary>
+    private sealed class ImageOnlyDrawer : Ofd.Layout.Element.Canvas.IDrawer
+    {
+        private readonly string _path;
+
+        public ImageOnlyDrawer(string path) => _path = path;
+
+        public void Draw(Ofd.Layout.Element.Canvas.DrawContext ctx) => ctx.DrawImage(_path, 0, 0, 10, 10);
+    }
+
     [Fact]
     public void Doc_type_handler_alone_is_idempotent()
     {

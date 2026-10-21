@@ -44,9 +44,12 @@ public class OFDArchiveConverter
             ZipUtil.UnZipFiles(srcPath, srcDir + Path.DirectorySeparatorChar);
 
             // 2) 按顺序执行处理器
-            var ofdDir = new OFDDir(srcDir);
             using (var reader = new OFDReader(srcDir, false))
             {
+                // 关键：处理器经由 reader 访问文档对象，修改落在 reader 内部容器的缓存中，
+                // 必须复用同一个 OFDDir 实例 Flush，否则修改不会写回磁盘。
+                var ofdDir = reader.GetOFDDir();
+
                 foreach (var handler in _handlers)
                 {
                     try
@@ -58,10 +61,10 @@ public class OFDArchiveConverter
                         throw new IOException("处理器 " + handler.GetType().Name + " 执行失败: " + ex.Message, ex);
                     }
                 }
-            }
 
-            // 3) 把内存中的修改写回磁盘（处理器修改的是容器缓存的 DOM）
-            ofdDir.Flush();
+                // 3) 把内存中的修改写回磁盘
+                ofdDir.Flush();
+            }
 
             // 4) 收集可达文件白名单
             var reachable = CollectReachableFiles(srcDir);
@@ -198,23 +201,29 @@ public class OFDArchiveConverter
     /// </summary>
     private static List<IArchiveHandler> LoadDefaultHandlers() => new()
     {
-        // 结构变更
+        // 1. 结构变更
+        new SingleDocHandler(),
         new DocTypeHandler(),
 
-        // 元数据清理
+        // 2. 元数据清理
+        new ExternalResourceHandler(),
         new PermissionHandler(),
         new VPrefsHandler(),
 
-        // 动作清理
+        // 3. 动作清理
+        new NonGotoActionHandler(),
         new OutlineActionHandler(),
 
-        // 扩展清理
+        // 4. 扩展清理
         new ExtensionHandler(),
 
-        // 资源处理
+        // 5. 资源处理
+        new AudioVideoHandler(),
+        new ImageExtensionHandler(),
+        new ResourcePlacementHandler(),
         new ImageResourceRegHandler(),
 
-        // 内容处理
+        // 6. 内容处理
         new ImageInterpolateHandler(),
     };
 }
