@@ -67,6 +67,12 @@ public class OFDArchiveChecker
         new ColorSpaceRule(),
         new AudioVideoRule(),
         new ImageExtensionRule(),
+        new FontSubsetRule(),
+        new TextHScaleRule(),
+
+        // 页面内容规则（6.3）
+        new PageBlockDepthRule(),
+        new ClipAreaRule(),
         new ColorProfileRule(),
 
         // 内容规则（6.5-6.6）

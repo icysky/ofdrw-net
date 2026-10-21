@@ -101,13 +101,26 @@ public class ArchiveCheckerTests : IDisposable
         var checker = new OFDArchiveChecker();
         var violations = checker.Check(path);
 
-        // 仅有 DocType 违规（其余规则应通过）
-        Assert.Single(violations);
-        Assert.Equal(DocTypeRule.RULE_NAME, violations[0].GetRuleName());
+        // DocType 非 OFD-A 且系统字体未嵌入 → 至少两类违规
+        Assert.Contains(violations, v => v.GetRuleName() == DocTypeRule.RULE_NAME);
+        Assert.Contains(violations, v => v.GetRuleName() == FontSubsetRule.RULE_NAME);
 
         // 排序稳定
         Assert.Equal(violations.Select(v => v.GetRuleName()).OrderBy(n => n, StringComparer.Ordinal),
             violations.Select(v => v.GetRuleName()));
+    }
+
+    [Fact]
+    public void Font_subset_rule_reports_unembedded_font()
+    {
+        string path = BuildDoc("font.ofd");
+        using var reader = new OFDReader(path);
+        var violations = new FontSubsetRule().Check(reader, reader.GetOFDDir());
+
+        // 宋体为系统字体、未嵌入 → 应报告
+        Assert.NotEmpty(violations);
+        Assert.All(violations, v => Assert.Equal(ArchiveViolation.Severity.Error, v.GetSeverity()));
+        Assert.Contains(violations, v => v.GetDescription().Contains("未嵌入字型文件"));
     }
 
     [Fact]
