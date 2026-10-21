@@ -1,4 +1,5 @@
-﻿using Ofd.Core.BasicStructure.Doc;
+﻿using Ofd.Core.Attachment;
+using Ofd.Core.BasicStructure.Doc;
 using Ofd.Core.BasicStructure.Ofd;
 using Ofd.Core.BasicStructure.Ofd.DocInfo;
 using Ofd.Core.BasicStructure.PageTree;
@@ -273,6 +274,102 @@ public class OFDDoc : IDisposable
     {
         _onPageHandler = handler;
         return this;
+    }
+
+    /// <summary>
+    /// 向文档添加附件（放置于默认资源目录 <c>/Doc_0/Res/</c>，同名替换）。
+    /// </summary>
+    public OFDDoc AddAttachment(Attachment? attachment)
+    {
+        if (attachment == null) return this;
+
+        var docDefault = _ofdDir.ObtainDocDefault();
+        string resAbsPath = docDefault.ObtainRes().GetAbsLoc().ToString();
+        return AddAttachment(resAbsPath, attachment);
+    }
+
+    /// <summary>
+    /// 向文档添加附件（放置于指定容器绝对路径，如同名替换未禁用则先清理旧附件）。
+    /// </summary>
+    public OFDDoc AddAttachment(string absPath, Attachment? attachment)
+    {
+        if (attachment == null) return this;
+        if (string.IsNullOrEmpty(absPath) || !absPath.StartsWith('/'))
+            throw new ArgumentException("附件在OFD容器内的绝对位置(absPath)不能为空或不合法");
+
+        string? file = attachment.GetFile();
+        if (file == null || !File.Exists(file)) return this;
+
+        // 放入容器指定目录
+        var fileAbsLoc = new ST_Loc(absPath).Cat(Path.GetFileName(file));
+        fileAbsLoc = _ofdDir.PutFileAbs(fileAbsLoc.ToString(), file);
+
+        // 附件大小（KB）
+        double size = new FileInfo(file).Length / 1024d;
+        var ctAttachment = attachment.GetAttachment()
+            .SetId(_maxUnitId.IncrementAndGet().ToString())
+            .SetCreationDate(DateTime.Now)
+            .SetSize(size)
+            .SetFileLoc(fileAbsLoc);
+
+        var docDefault = _ofdDir.ObtainDocDefault();
+        var attachments = ObtainAttachments(docDefault);
+
+        if (!attachment.IsDisableReplace())
+            CleanOldAttachment(attachments, attachment.GetName());
+
+        attachments.AddAttachment(ctAttachment);
+        return this;
+    }
+
+    /// <summary>删除指定名称的附件（不存在则忽略）。</summary>
+    public OFDDoc DeleteAttachment(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return this;
+
+        var docDefault = _ofdDir.ObtainDocDefault();
+        var attachments = ObtainAttachments(docDefault);
+        CleanOldAttachment(attachments, name);
+        return this;
+    }
+
+    /// <summary>清理已有同名附件（记录与文件）。</summary>
+    private void CleanOldAttachment(Attachments attachments, string name)
+    {
+        foreach (var att in attachments.GetAttachments())
+        {
+            if (att.GetAttachmentName() != name) continue;
+
+            // 删除记录
+            attachments.Remove(att);
+
+            // 删除文件
+            var fileLoc = att.GetFileLoc();
+            if (fileLoc == null) continue;
+
+            try
+            {
+                string file = _ofdDir.GetFileAbs(fileLoc.ToString());
+                if (File.Exists(file)) File.Delete(file);
+            }
+            catch (IOException)
+            {
+                // 文件删除失败不影响记录清理
+            }
+            break;
+        }
+    }
+
+    /// <summary>获取附件列表文件，不存在则创建（并在文档中登记）。</summary>
+    private Attachments ObtainAttachments(DocDir docDir)
+    {
+        if (docDir.Exist(DocDir.Attachments))
+            return new Attachments(docDir.GetObjByFile(DocDir.Attachments));
+
+        var attachments = new Attachments();
+        docDir.PutObj(DocDir.Attachments, attachments);
+        _ofdDocument.SetAttachments(docDir.GetAbsLoc().Cat(DocDir.Attachments));
+        return attachments;
     }
 
     /// <summary>
