@@ -80,6 +80,8 @@ public class OFDArchiveChecker
         new SignatureRule(),
         new AttachmentRule(),
         new ColorProfileRule(),
+        new ImageFormatRule(),
+        new ResourcePlacementRule(),
 
         // 内容规则（6.5-6.6）
         new ImageInterpolateRule(),
