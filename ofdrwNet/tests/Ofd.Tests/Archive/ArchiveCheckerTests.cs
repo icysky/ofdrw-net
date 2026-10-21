@@ -86,6 +86,11 @@ public class ArchiveCheckerTests : IDisposable
         Assert.Empty(new OutlineActionRule().Check(reader, ofdDir));
         Assert.Empty(new ExtensionRule().Check(reader, ofdDir));
         Assert.Empty(new AudioVideoRule().Check(reader, ofdDir));
+        Assert.Empty(new ColorSpaceRule().Check(reader, ofdDir));
+        Assert.Empty(new ColorProfileRule().Check(reader, ofdDir));
+        Assert.Empty(new ImageExtensionRule().Check(reader, ofdDir));
+        Assert.Empty(new ImageInterpolateRule().Check(reader, ofdDir));
+        Assert.Empty(new TextSizeRule().Check(reader, ofdDir));
     }
 
     [Fact]

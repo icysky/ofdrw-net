@@ -1,4 +1,4 @@
-using Ofd.Archive.Check.Rule;
+﻿using Ofd.Archive.Check.Rule;
 using Ofd.Reader;
 
 namespace Ofd.Archive.Check;
@@ -64,6 +64,13 @@ public class OFDArchiveChecker
         new ExtensionRule(),
 
         // 资源规则（6.2.6）
+        new ColorSpaceRule(),
         new AudioVideoRule(),
+        new ImageExtensionRule(),
+        new ColorProfileRule(),
+
+        // 内容规则（6.5-6.6）
+        new ImageInterpolateRule(),
+        new TextSizeRule(),
     };
 }
