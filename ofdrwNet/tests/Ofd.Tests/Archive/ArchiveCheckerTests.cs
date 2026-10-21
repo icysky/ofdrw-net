@@ -1,0 +1,143 @@
+﻿using Ofd.Archive.Check;
+using Ofd.Archive.Check.Rule;
+using Ofd.Layout;
+using Ofd.Layout.Element;
+using Ofd.Reader;
+using Xunit;
+
+namespace Ofd.Tests.Archive;
+
+/// <summary>OFD-A 检查框架：规则执行、排序、异常隔离与各规则判定。</summary>
+public class ArchiveCheckerTests : IDisposable
+{
+    private readonly string _root;
+
+    public ArchiveCheckerTests()
+    {
+        _root = Path.Combine(Path.GetTempPath(), "ofdnet_arch_" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(_root);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_root)) Directory.Delete(_root, true);
+        }
+        catch
+        {
+            // ignore
+        }
+    }
+
+    private string BuildDoc(string name = "doc.ofd")
+    {
+        string path = Path.Combine(_root, name);
+        using var doc = new OFDDoc(path);
+        doc.Add(new Paragraph("archive", 4));
+        return path;
+    }
+
+    [Fact]
+    public void Violation_formats_message()
+    {
+        var v = new ArchiveViolation("DOC_TYPE", ArchiveViolation.Severity.Error, "类型错误",
+            Ofd.Core.BasicType.ST_Loc.GetInstance("OFD.xml"), "OFD", "OFD-A");
+
+        string text = v.ToString();
+        Assert.Contains("[ERROR]", text);
+        Assert.Contains("DOC_TYPE", text);
+        Assert.Contains("类型错误", text);
+        Assert.Contains("OFD.xml", text);
+        Assert.Contains("实际: OFD", text);
+        Assert.Contains("期望: OFD-A", text);
+
+        // 必填项校验
+        Assert.Throws<ArgumentException>(() => new ArchiveViolation(null!, ArchiveViolation.Severity.Info, "d"));
+        Assert.Throws<ArgumentException>(() => new ArchiveViolation("R", ArchiveViolation.Severity.Info, null!));
+    }
+
+    [Fact]
+    public void Doc_type_rule_reports_missing_type()
+    {
+        string path = BuildDoc();
+        using var reader = new OFDReader(path);
+        var violations = new DocTypeRule().Check(reader, reader.GetOFDDir());
+
+        var v = Assert.Single(violations);
+        Assert.Equal(DocTypeRule.RULE_NAME, v.GetRuleName());
+        Assert.Equal(ArchiveViolation.Severity.Error, v.GetSeverity());
+        Assert.Equal("OFD", v.GetActualValue()); // 新建文档默认 DocType=OFD
+        Assert.Equal("OFD-A", v.GetExpectedValue());
+        Assert.NotNull(v.GetLocation());
+    }
+
+    [Fact]
+    public void Structural_rules_pass_on_plain_document()
+    {
+        string path = BuildDoc("plain.ofd");
+        using var reader = new OFDReader(path);
+        var ofdDir = reader.GetOFDDir();
+
+        Assert.Empty(new SingleDocRule().Check(reader, ofdDir));
+        Assert.Empty(new ExternalResourceRule().Check(reader, ofdDir));
+        Assert.Empty(new PermissionRule().Check(reader, ofdDir));
+        Assert.Empty(new NonGotoActionRule().Check(reader, ofdDir));
+        Assert.Empty(new OutlineActionRule().Check(reader, ofdDir));
+        Assert.Empty(new ExtensionRule().Check(reader, ofdDir));
+        Assert.Empty(new AudioVideoRule().Check(reader, ofdDir));
+    }
+
+    [Fact]
+    public void Checker_runs_default_rules_and_sorts()
+    {
+        string path = BuildDoc("check.ofd");
+
+        var checker = new OFDArchiveChecker();
+        var violations = checker.Check(path);
+
+        // 仅有 DocType 违规（其余规则应通过）
+        Assert.Single(violations);
+        Assert.Equal(DocTypeRule.RULE_NAME, violations[0].GetRuleName());
+
+        // 排序稳定
+        Assert.Equal(violations.Select(v => v.GetRuleName()).OrderBy(n => n, StringComparer.Ordinal),
+            violations.Select(v => v.GetRuleName()));
+    }
+
+    [Fact]
+    public void Checker_isolates_rule_exceptions()
+    {
+        var checker = new OFDArchiveChecker(new List<IArchiveRule>
+        {
+            new ThrowingRule(),
+            new DocTypeRule(),
+        });
+
+        string path = BuildDoc("boom.ofd");
+        var violations = checker.Check(path);
+
+        Assert.Equal(2, violations.Count);
+        Assert.Contains(violations, v => v.GetDescription().Contains("规则执行异常"));
+        Assert.Contains(violations, v => v.GetRuleName() == DocTypeRule.RULE_NAME);
+    }
+
+    [Fact]
+    public void Custom_rule_set_is_used()
+    {
+        var checker = new OFDArchiveChecker(new List<IArchiveRule> { new AlwaysOkRule() });
+        Assert.Empty(checker.Check(BuildDoc("custom.ofd")));
+    }
+
+    private sealed class ThrowingRule : IArchiveRule
+    {
+        public List<ArchiveViolation> Check(OFDReader reader, Ofd.Pkg.Container.OFDDir ofdDir) =>
+            throw new InvalidOperationException("boom");
+    }
+
+    private sealed class AlwaysOkRule : IArchiveRule
+    {
+        public List<ArchiveViolation> Check(OFDReader reader, Ofd.Pkg.Container.OFDDir ofdDir) =>
+            new List<ArchiveViolation>();
+    }
+}
