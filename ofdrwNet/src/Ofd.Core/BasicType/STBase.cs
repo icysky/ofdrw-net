@@ -3,9 +3,9 @@ using System.Globalization;
 namespace Ofd.Core.BasicType;
 
 /// <summary>
-/// ST 基础类型的公共工具（对应 Java org.ofdrw.core.basicType.STBase）。
+/// ST 基础类型的公共工具（对应 Java org.ofdrw.core.basicType.STBase，abstract 值类型基类）。
 /// </summary>
-public static class STBase
+public abstract class STBase
 {
     /// <summary>对应 Java STBase.MAXKEEP：fmt 小数保留位数上限。</summary>
     public const int MaxKeep = 3;
@@ -66,5 +66,99 @@ public static class STBase
         {
             return (0m).ToString("F" + digits, CultureInfo.InvariantCulture);
         }
+    }
+
+    /// <summary>
+    /// 字符串转 double，解析失败时按 Java STBase.num 语义"尽力解析"：
+    /// 过滤仅保留 - + . 数字后重试，再失败返回 0。
+    /// </summary>
+    public static double ToDouble(string str)
+    {
+        var res = Num(str, s => double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture));
+        return res ?? 0;
+    }
+
+    /// <summary>字符串转 int，尽力解析语义同 <see cref="ToDouble"/>，失败返回 0。</summary>
+    public static int ToInt(string str)
+    {
+        var res = Num(str, s => int.Parse(s, NumberStyles.Integer, CultureInfo.InvariantCulture));
+        return res ?? 0;
+    }
+
+    private static R? Num<R>(string str, Func<string, R> mapper) where R : struct
+    {
+        try
+        {
+            return mapper(str);
+        }
+        catch (Exception)
+        {
+            // 尽最大可能解析：过滤仅保留 - + . 与数字
+            var sb = new System.Text.StringBuilder();
+            foreach (char c in str)
+            {
+                if (c is '-' or '+' or '.')
+                {
+                    sb.Append(c);
+                    continue;
+                }
+                if (c is >= '0' and <= '9')
+                    sb.Append(c);
+            }
+            try
+            {
+                return mapper(sb.ToString());
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Java Double.toString(double) 语义复刻（区别于 .NET "R"：整数带 ".0"、
+    /// 科学计数阈值 [1e-3, 1e7)、指数无符号位）。用于 ST_Array 六参构造等
+    /// Java 侧走 Double.toString 的输出点。
+    /// </summary>
+    public static string JavaDoubleToString(double d)
+    {
+        if (double.IsNaN(d)) return "NaN";
+        if (double.IsPositiveInfinity(d)) return "Infinity";
+        if (double.IsNegativeInfinity(d)) return "-Infinity";
+        if (d == 0) return 1 / d < 0 ? "-0.0" : "0.0";
+
+        bool neg = d < 0;
+        double m = Math.Abs(d);
+        string mant = m.ToString("R", CultureInfo.InvariantCulture);
+
+        string result;
+        if (mant.Contains('E'))
+        {
+            // R 已给出科学计数（形如 1.2345E+20）→ 重排为 Java 形式 1.2345E20
+            int eIdx = mant.IndexOf('E');
+            string mm = mant[..eIdx];
+            int exp = int.Parse(mant[(eIdx + 1)..], CultureInfo.InvariantCulture);
+            if (!mm.Contains('.')) mm += ".0";
+            result = mm + "E" + exp;
+        }
+        else if (m >= 1e-3 && m < 1e7)
+        {
+            if (!mant.Contains('.')) mant += ".0";
+            result = mant;
+        }
+        else
+        {
+            // 十进制域外但 R 输出十进制形式 → 换算为 Java 科学计数
+            int exp = 0;
+            // 通过缩放得到 [1,10) 内的最短尾数：利用 R 的指数输出最稳定
+            string scaled = (m * Math.Pow(10, -Math.Floor(Math.Log10(m)))).ToString("R", CultureInfo.InvariantCulture);
+            exp = (int)Math.Floor(Math.Log10(m));
+            if (scaled.Contains('E')) // 极端边界：缩放后仍是科学计数
+                scaled = double.Parse(scaled, NumberStyles.Float, CultureInfo.InvariantCulture).ToString("R", CultureInfo.InvariantCulture);
+            if (!scaled.Contains('.')) scaled += ".0";
+            result = scaled + "E" + exp;
+        }
+        return neg ? "-" + result : result;
     }
 }

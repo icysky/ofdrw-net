@@ -39,6 +39,25 @@ public sealed class DomElement : DomNode
         return this;
     }
 
+    /// <summary>取第一个同名直接子元素（无则 null，dom4j element(name) 语义）。</summary>
+    public DomElement? GetElement(string name)
+    {
+        foreach (var k in Kids)
+            if (k is DomElement e && e.Name == name)
+                return e;
+        return null;
+    }
+
+    /// <summary>取所有同名直接子元素（保持次序，dom4j elements(name) 语义）。</summary>
+    public List<DomElement> GetElements(string name)
+    {
+        var res = new List<DomElement>();
+        foreach (var k in Kids)
+            if (k is DomElement e && e.Name == name)
+                res.Add(e);
+        return res;
+    }
+
     /// <summary>取第一个同名子元素的文本（无则 null）。</summary>
     public string? GetElementText(string name)
     {
