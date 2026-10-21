@@ -152,6 +152,61 @@ public class EncryptDecryptTests : IDisposable
             Assert.Equal(kv.Value, restored[kv.Key]);
     }
 
+    private static (AsymmetricCipherKeyPair KeyPair, Org.BouncyCastle.X509.X509Certificate Cert) NewSm2Cert()
+    {
+        var curve = Org.BouncyCastle.Asn1.X9.ECNamedCurveTable.GetByName("sm2p256v1");
+        var domain = new Org.BouncyCastle.Crypto.Parameters.ECDomainParameters(curve.Curve, curve.G, curve.N, curve.H);
+        var gen = new Org.BouncyCastle.Crypto.Generators.ECKeyPairGenerator();
+        gen.Init(new Org.BouncyCastle.Crypto.Parameters.ECKeyGenerationParameters(domain,
+            new Org.BouncyCastle.Security.SecureRandom()));
+        var kp = gen.GenerateKeyPair();
+
+        var certGen = new Org.BouncyCastle.X509.X509V3CertificateGenerator();
+        certGen.SetSerialNumber(Org.BouncyCastle.Math.BigInteger.ValueOf(11));
+        certGen.SetIssuerDN(new Org.BouncyCastle.Asn1.X509.X509Name("CN=Crypto-Test"));
+        certGen.SetSubjectDN(new Org.BouncyCastle.Asn1.X509.X509Name("CN=Crypto-Test"));
+        certGen.SetNotBefore(DateTime.UtcNow.AddDays(-1));
+        certGen.SetNotAfter(DateTime.UtcNow.AddYears(1));
+        certGen.SetPublicKey(kp.Public);
+        var cert = certGen.Generate(new Org.BouncyCastle.Crypto.Operators.Asn1SignatureFactory("SM3withSM2", kp.Private));
+        return (kp, cert);
+    }
+
+    [Fact]
+    public void Cert_based_encrypt_then_decrypt_restores_files()
+    {
+        string plain = BuildSampleOfd();
+        var original = ReadEntries(plain);
+        var (kp, cert) = NewSm2Cert();
+
+        string enc = Path.Combine(_root, "enc-cert.ofd");
+        using (var encryptor = new OFDEncryptor(plain, enc))
+        {
+            encryptor.AddUser(new UserCertEncryptor("李四", cert));
+            encryptor.Encrypt();
+        }
+
+        // 密钥描述文件中应含用户证书（UserCert）
+        var encEntries = ReadEntries(enc);
+        string seed = System.Text.Encoding.UTF8.GetString(encEntries["decryptseed.dat"]);
+        Assert.Contains("UserCert", seed);
+        Assert.Contains("1.1.2", seed); // 证书加密方案标识
+
+        string dec = Path.Combine(_root, "dec-cert.ofd");
+        using (var decryptor = new OFDDecryptor(enc, dec))
+        {
+            decryptor.AddUser(new UserCertDecryptor((Org.BouncyCastle.Crypto.Parameters.ECPrivateKeyParameters)kp.Private));
+            decryptor.Decrypt();
+        }
+
+        var restored = ReadEntries(dec);
+        foreach (var kv in original)
+        {
+            Assert.True(restored.ContainsKey(kv.Key), "解密后缺少文件: " + kv.Key);
+            Assert.Equal(kv.Value, restored[kv.Key]);
+        }
+    }
+
     [Fact]
     public void ContainerPath_naming_rules()
     {
