@@ -4,15 +4,17 @@ namespace Ofd.Core.Dom;
 
 /// <summary>
 /// 轻量 DOM 解析器（dom4j SAXReader 的最小对应）。
-/// 语义对齐 dom4j 默认行为：保留空白文本、保留注释/CDATA、属性插入序、
-/// 忽略 DTD（OFD 文档无 DTD，同时杜绝 XXE）、PI 丢弃。
+/// 语义对齐 dom4j 默认行为：保留空白文本、保留注释/CDATA、属性插入序、PI 丢弃。
+/// DTD 处理与 Java 版 SAXReaderFactory 一致：<b>禁止 DOCTYPE 声明</b>
+/// （Java 设置 disallow-doctype-decl=true，此处 DtdProcessing.Prohibit 等价），杜绝 XXE。
 /// 解析 → <see cref="DomSerializer.Dump"/> 往返字节一致（golden 单测覆盖 7 场景）。
 /// </summary>
 public static class DomParser
 {
     private static readonly XmlReaderSettings Settings = new()
     {
-        DtdProcessing = DtdProcessing.Ignore,
+        // 与 Java SAXReaderFactory 的 disallow-doctype-decl=true 对齐：含 DOCTYPE 的文档解析失败
+        DtdProcessing = DtdProcessing.Prohibit,
         IgnoreComments = false,
         IgnoreProcessingInstructions = false,
         IgnoreWhitespace = false,

@@ -61,12 +61,10 @@ public class DomParserRoundTripTests
     }
 
     [Fact]
-    public void Parse_rejects_unsafe_dtd()
+    public void Parse_rejects_dtd_declaration()
     {
-        // DTD 处理为 Ignore（不加载外部实体），文档体正常解析
+        // 与 Java SAXReaderFactory 的 disallow-doctype-decl=true 一致：含 DOCTYPE 直接拒绝（杜绝 XXE）
         const string xml = "<?xml version=\"1.0\"?><!DOCTYPE a SYSTEM \"http://evil/x.dtd\"><a><b>1</b></a>";
-        var root = DomParser.Parse(xml);
-        Assert.Equal("a", root.Name);
-        Assert.Equal("1", root.GetElementText("b"));
+        Assert.Throws<System.Xml.XmlException>(() => DomParser.Parse(xml));
     }
 }

@@ -49,6 +49,9 @@ public class OFDElement
         public SimpleOFDElement(string name) : base(name) { }
     }
 
+    /// <summary>获取底层 XML 元素（对应 Java DefaultElementProxy.getProxy()，供 Pkg/Reader 等模块使用）。</summary>
+    public DomElement GetProxy() => Proxy;
+
     /// <summary>元素全名（含前缀，如 "ofd:OFD"）。</summary>
     public string GetQualifiedName() => Proxy.Prefix.Length > 0 ? Proxy.Prefix + ":" + Proxy.Name : Proxy.Name;
 
