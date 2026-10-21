@@ -362,6 +362,53 @@ public class ArchiveConverterTests : IDisposable
     }
 
     [Fact]
+    public void Encrypted_doc_without_decryptor_aborts_conversion()
+    {
+        string src = BuildDoc("enc-src.ofd");
+
+        // 解压后塞入 Encryptions.xml，模拟已加密文档
+        string dir = Path.Combine(_root, "encdir");
+        Ofd.Reader.ZipUtil.UnZipFiles(src, dir + Path.DirectorySeparatorChar);
+        File.WriteAllText(Path.Combine(dir, "Encryptions.xml"), "<ofd:Encryptions/>");
+
+        using var reader = new OFDReader(dir, false);
+        var handler = new EncryptionHandler();
+
+        var ex = Assert.Throws<IOException>(() => handler.Handle(reader, reader.GetOFDDir()));
+        Assert.Contains("未配置解密器", ex.Message);
+        Assert.False(handler.HasDecryptor);
+    }
+
+    [Fact]
+    public void Unencrypted_doc_passes_encryption_handler()
+    {
+        string src = BuildDoc("enc-plain.ofd");
+        string dir = Path.Combine(_root, "encplain");
+        Ofd.Reader.ZipUtil.UnZipFiles(src, dir + Path.DirectorySeparatorChar);
+
+        using var reader = new OFDReader(dir, false);
+        new EncryptionHandler().Handle(reader, reader.GetOFDDir()); // 不抛异常即为通过
+        Assert.True(File.Exists(Path.Combine(dir, "OFD.xml")));
+    }
+
+    [Fact]
+    public void Add_decryptor_requires_encryption_handler_in_pipeline()
+    {
+        var converter = new OFDArchiveConverter(new List<IArchiveHandler> { new DocTypeHandler() });
+        Assert.Throws<InvalidOperationException>(() => converter.AddDecryptor(new FakeDecryptor()));
+    }
+
+    private sealed class FakeDecryptor : Ofd.Crypto.Decryptor.IUserFekDecryptor
+    {
+        public Ofd.Crypto.Decryptor.DecryptResult Decrypt(Ofd.Core.Crypto.Encryt.UserInfo userInfo) =>
+            throw new NotSupportedException("测试用解密器不执行解密");
+
+        public string EncryptCaseId() => "test";
+
+        public string? GetUsername() => null;
+    }
+
+    [Fact]
     public void Doc_type_handler_alone_is_idempotent()
     {
         string src = BuildDoc("idem.ofd");

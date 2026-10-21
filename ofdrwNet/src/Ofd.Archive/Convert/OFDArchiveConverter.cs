@@ -18,11 +18,33 @@ public class OFDArchiveConverter
     /// <summary>处理器管道（顺序敏感）。</summary>
     private readonly List<IArchiveHandler> _handlers;
 
+    /// <summary>解密处理器引用（若管道中存在）。</summary>
+    private readonly EncryptionHandler? _encryptionHandler;
+
     /// <summary>使用默认处理器管道。</summary>
-    public OFDArchiveConverter() : this(LoadDefaultHandlers()) { }
+    public OFDArchiveConverter()
+    {
+        _encryptionHandler = new EncryptionHandler();
+        _handlers = LoadDefaultHandlers(_encryptionHandler);
+    }
 
     /// <summary>使用自定义处理器管道。</summary>
-    public OFDArchiveConverter(List<IArchiveHandler> handlers) => _handlers = new List<IArchiveHandler>(handlers);
+    public OFDArchiveConverter(List<IArchiveHandler> handlers)
+    {
+        _handlers = new List<IArchiveHandler>(handlers);
+        _encryptionHandler = handlers.OfType<EncryptionHandler>().FirstOrDefault();
+    }
+
+    /// <summary>添加 FEK 解密器（用于加密文档）。</summary>
+    public OFDArchiveConverter AddDecryptor(Ofd.Crypto.Decryptor.IUserFekDecryptor decryptor)
+    {
+        if (_encryptionHandler == null)
+            throw new InvalidOperationException(
+                "自定义处理器列表中无 EncryptionHandler，无法添加解密器。请在列表中包含 EncryptionHandler 实例。");
+
+        _encryptionHandler.AddDecryptor(decryptor);
+        return this;
+    }
 
     /// <summary>把 OFD 文件转换为 OFD-A（源文件不受影响）。</summary>
     public void Convert(string srcPath, string dstPath)
@@ -199,8 +221,11 @@ public class OFDArchiveConverter
     /// 注：解密（EncryptionHandler）与其余处理器随移植进度补齐；当前按已实现顺序编排。
     /// </para>
     /// </summary>
-    private static List<IArchiveHandler> LoadDefaultHandlers() => new()
+    private static List<IArchiveHandler> LoadDefaultHandlers(EncryptionHandler encHandler) => new()
     {
+        // 0. 文件解密（最先执行）
+        encHandler,
+
         // 1. 结构变更
         new SingleDocHandler(),
         new DocTypeHandler(),
