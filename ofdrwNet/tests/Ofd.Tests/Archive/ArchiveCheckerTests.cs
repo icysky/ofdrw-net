@@ -103,6 +103,7 @@ public class ArchiveCheckerTests : IDisposable
         Assert.Empty(new AnnotationRule().Check(reader, ofdDir));
         Assert.Empty(new SignatureRule().Check(reader, ofdDir));
         Assert.Empty(new AttachmentRule().Check(reader, ofdDir));
+        Assert.Empty(new ImageResourceRegRule().Check(reader, ofdDir));
     }
 
     [Fact]

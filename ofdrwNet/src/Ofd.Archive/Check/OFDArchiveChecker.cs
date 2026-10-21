@@ -69,6 +69,7 @@ public class OFDArchiveChecker
         new ImageExtensionRule(),
         new FontSubsetRule(),
         new TextHScaleRule(),
+        new ImageResourceRegRule(),
 
         // 页面内容规则（6.3）
         new PageBlockDepthRule(),
