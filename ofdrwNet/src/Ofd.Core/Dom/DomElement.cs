@@ -48,6 +48,35 @@ public sealed class DomElement : DomNode
         Parent = null;
     }
 
+    /// <summary>
+    /// 深拷贝（dom4j Element.clone 语义：复制名称/前缀/命名空间/属性/全部子节点，新树无父）。
+    /// </summary>
+    public DomElement Clone()
+    {
+        var e = new DomElement(Name, Prefix, Uri);
+        foreach (var (k, v) in Attrs)
+            e.Attrs.Add((k, v));
+        foreach (var k in Kids)
+        {
+            switch (k)
+            {
+                case DomElement c:
+                    e.Add(c.Clone());
+                    break;
+                case DomText t:
+                    e.Kids.Add(new DomText(t.Text));
+                    break;
+                case DomCData cd:
+                    e.Kids.Add(new DomCData(cd.Text));
+                    break;
+                case DomComment cm:
+                    e.Kids.Add(new DomComment(cm.Text));
+                    break;
+            }
+        }
+        return e;
+    }
+
     public DomElement AddText(string text)
     {
         Kids.Add(new DomText(text));
