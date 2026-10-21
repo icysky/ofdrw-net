@@ -280,6 +280,23 @@ public class OFDDoc : IDisposable
     }
 
     /// <summary>
+    /// 为整个文档添加水印（遍历全部页面，按注释形式写入，仅修改模式）。
+    /// </summary>
+    public OFDDoc AddWatermark(Watermark? watermark)
+    {
+        if (watermark == null) return this;
+
+        if (_reader == null)
+            throw new InvalidOperationException("仅在修改模式下允许获取追加注释对象，请使用reader构造");
+
+        int pageNums = _reader.GetNumberOfPages();
+        if (pageNums == 0) return this;
+
+        for (int i = 1; i <= pageNums; i++) AddAnnotation(i, watermark);
+        return this;
+    }
+
+    /// <summary>
     /// 向指定页添加注释（仅修改模式）。
     /// </summary>
     public OFDDoc AddAnnotation(int pageNum, Annotation? annotation)
