@@ -98,6 +98,35 @@ public class CT_Color : OFDElement
         return value;
     }
 
-    // TODO(P1-shading): SetColor/GetColor/GetColorByType（底纹与渐变：Pattern/AxialShd/RadialShd/GouraudShd/LaGouraudShd）
-    //                   随颜色族（ColorClusterType）批次补齐
+    /// <summary>【可选】设置 颜色族（底纹/渐变；先清除已有颜色族元素，null 忽略）。</summary>
+    public CT_Color SetColor(IColorClusterType? color)
+    {
+        if (color == null) return this;
+        RemoveOFDElemByNames("Pattern", "AxialShd", "RadialShd", "GouraudShd", "LaGouraudShd");
+        Add((OFDElement)color);
+        return this;
+    }
+
+    /// <summary>【可选】获取 颜色族（底纹/渐变），null 表示不存在。</summary>
+    public IColorClusterType? GetColor()
+    {
+        var elements = Elements();
+        if (elements.Count == 0) return null;
+        return ColorClusterTypeFactory.GetInstance(elements[0]);
+    }
+
+    /// <summary>【可选】获取 指定类型的颜色族，类型不符/解析失败返回 null。</summary>
+    public T? GetColorByType<T>() where T : class, IColorClusterType
+    {
+        var elements = Elements();
+        if (elements.Count == 0) return null;
+        try
+        {
+            return ColorClusterTypeFactory.GetInstance(elements[0]) as T;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
 }
