@@ -73,6 +73,11 @@ public class OFDArchiveChecker
         // 页面内容规则（6.3）
         new PageBlockDepthRule(),
         new ClipAreaRule(),
+
+        // 注释 / 签名 / 附件规则
+        new AnnotationRule(),
+        new SignatureRule(),
+        new AttachmentRule(),
         new ColorProfileRule(),
 
         // 内容规则（6.5-6.6）

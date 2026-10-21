@@ -94,6 +94,51 @@ public class ArchiveCheckerTests : IDisposable
     }
 
     [Fact]
+    public void Annotation_signature_attachment_rules_pass_on_plain_doc()
+    {
+        string path = BuildDoc("plain2.ofd");
+        using var reader = new OFDReader(path);
+        var ofdDir = reader.GetOFDDir();
+
+        Assert.Empty(new AnnotationRule().Check(reader, ofdDir));
+        Assert.Empty(new SignatureRule().Check(reader, ofdDir));
+        Assert.Empty(new AttachmentRule().Check(reader, ofdDir));
+    }
+
+    [Fact]
+    public void Attachment_rule_accepts_text_and_rejects_binary()
+    {
+        string txt = Path.Combine(_root, "a.txt");
+        File.WriteAllText(txt, "text");
+        string pdf = Path.Combine(_root, "b.pdf");
+        File.WriteAllText(pdf, "pdf");
+
+        string ok = Path.Combine(_root, "att-ok.ofd");
+        using (var doc = new OFDDoc(ok))
+        {
+            doc.Add(new Paragraph("p", 4));
+            doc.AddAttachment(new Ofd.Layout.Edit.Attachment("说明", txt).SetFormat("txt"));
+        }
+
+        using (var reader = new OFDReader(ok))
+            Assert.Empty(new AttachmentRule().Check(reader, reader.GetOFDDir()));
+
+        string bad = Path.Combine(_root, "att-bad.ofd");
+        using (var doc = new OFDDoc(bad))
+        {
+            doc.Add(new Paragraph("p", 4));
+            doc.AddAttachment(new Ofd.Layout.Edit.Attachment("规范", pdf).SetFormat("pdf"));
+        }
+
+        using (var reader = new OFDReader(bad))
+        {
+            var v = Assert.Single(new AttachmentRule().Check(reader, reader.GetOFDDir()));
+            Assert.Equal(ArchiveViolation.Severity.Error, v.GetSeverity());
+            Assert.Equal("TXT/XML", v.GetExpectedValue());
+        }
+    }
+
+    [Fact]
     public void Checker_runs_default_rules_and_sorts()
     {
         string path = BuildDoc("check.ofd");
