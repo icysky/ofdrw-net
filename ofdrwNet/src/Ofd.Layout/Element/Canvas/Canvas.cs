@@ -1,4 +1,4 @@
-using Ofd.Core.BasicStructure.PageObj.Layer.Block;
+﻿using Ofd.Core.BasicStructure.PageObj.Layer.Block;
 
 namespace Ofd.Layout.Element.Canvas;
 
@@ -31,10 +31,10 @@ public class Canvas : Div
     /// <summary>按页面样式创建 Canvas。</summary>
     public Canvas(PageLayout style) : base(style.GetWidth(), style.GetHeight()) { }
 
-    public IDrawer? GetDrawer() => _drawer;
+    public virtual IDrawer? GetDrawer() => _drawer;
 
     /// <summary>重设绘制器。</summary>
-    public Canvas SetDrawer(IDrawer? drawer)
+    public virtual Canvas SetDrawer(IDrawer? drawer)
     {
         _drawer = drawer;
         return this;
