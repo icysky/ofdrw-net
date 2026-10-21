@@ -522,7 +522,7 @@ public class Div : IRenderPrepare, IElementSplit
     /// 按给定高度切分元素：依次消耗 margin → border → padding → content，
     /// 切分处无 margin/border/padding。返回 {上半, 下半}。
     /// </summary>
-    public Div[] Split(double sHeight)
+    public virtual Div[] Split(double sHeight)
     {
         if (_width == null || _height == null)
             throw new InvalidOperationException("切分元素必须要有固定的宽度（width）和高度（height）");
