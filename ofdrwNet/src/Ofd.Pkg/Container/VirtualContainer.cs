@@ -233,6 +233,9 @@ public class VirtualContainer : IDisposable
         return File.Exists(res) ? res : null;
     }
 
+    /// <summary>通过文件名获取文件路径（不存在抛 FileNotFoundException，对应 Java getFile(String)）。</summary>
+    public string GetFile(string fileName) => GetFileOrThrow(fileName);
+
     /// <summary>通过文件名获取文件路径，不存在抛 FileNotFoundException。</summary>
     public string GetFileOrThrow(string fileName)
     {
