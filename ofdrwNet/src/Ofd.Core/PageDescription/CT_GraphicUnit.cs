@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Ofd.Core.Action;
 using Ofd.Core.BasicType;
 using Ofd.Core.PageDescription.Clips;
@@ -10,11 +10,23 @@ namespace Ofd.Core.PageDescription;
 /// 图元对象基类（8.5 图 45 表 34）：页面显示内容的最基本单元（文字、图形、图像及其组合）。
 /// 泛型参数 T 用于链式 setter 返回具体子类型（对应 Java 的 CT_GraphicUnit&lt;T&gt;）。
 /// </summary>
-public abstract class CT_GraphicUnit<T> : OFDElement where T : CT_GraphicUnit<T>
+public abstract class CT_GraphicUnit<T> : OFDElement, IGraphicUnit where T : CT_GraphicUnit<T>
 {
     protected CT_GraphicUnit(Dom.DomElement proxy) : base(proxy) { }
 
     protected CT_GraphicUnit(string name) : base(name) { }
+
+    /// <summary>【可选属性】是否填充（默认 false，与 OFD 一致）。</summary>
+    public T SetFill(bool? fill) => (T)AddAttribute("Fill", fill == null ? null : (fill.Value ? "true" : "false"));
+
+    /// <summary>获取是否填充。</summary>
+    public bool GetFill() => string.Equals(AttributeValue("Fill"), "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>【可选属性】是否描边（默认 true）。</summary>
+    public T SetStroke(bool? stroke) => (T)AddAttribute("Stroke", stroke == null ? null : (stroke.Value ? "true" : "false"));
+
+    /// <summary>获取是否描边。</summary>
+    public bool GetStroke() => !string.Equals(AttributeValue("Stroke"), "false", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>【必选属性】设置 外接矩形（超出裁剪）。</summary>
     public T SetBoundary(ST_Box boundary) => (T)AddAttribute("Boundary", boundary.ToString());
@@ -218,4 +230,20 @@ public abstract class CT_GraphicUnit<T> : OFDElement where T : CT_GraphicUnit<T>
         if (str == null || str.Trim().Length == 0) return defaultValue;
         return double.Parse(str.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture);
     }
+
+    // ── IGraphicUnit（非泛型视图，供绘制上下文统一设置） ──
+
+    ST_Box? IGraphicUnit.GetBoundaryBox() => GetBoundary();
+
+    void IGraphicUnit.ApplyBoundary(ST_Box boundary) => SetBoundary(boundary);
+
+    void IGraphicUnit.ApplyAlpha(int? alpha) => SetAlpha(alpha);
+
+    ST_Array? IGraphicUnit.GetCtmArray() => GetCTM();
+
+    void IGraphicUnit.ApplyCtm(ST_Array ctm) => SetCTM(ctm);
+
+    void IGraphicUnit.ApplyDrawParam(ST_RefID id) => SetDrawParam(id);
+
+    void IGraphicUnit.ApplyClips(global::Ofd.Core.PageDescription.Clips.Clips? clips) => SetClips(clips);
 }

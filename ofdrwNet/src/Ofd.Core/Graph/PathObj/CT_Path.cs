@@ -1,4 +1,4 @@
-using Ofd.Core.BasicStructure.PageObj.Layer.Block;
+﻿using Ofd.Core.BasicStructure.PageObj.Layer.Block;
 using Ofd.Core.BasicType;
 using Ofd.Core.PageDescription;
 using Ofd.Core.PageDescription.Clips;
@@ -24,13 +24,13 @@ public class CT_Path : CT_GraphicUnit<CT_Path>, IClipAble
     }
 
     /// <summary>【可选属性】设置 图形是否被勾边（null 删除属性，缺省 true）。</summary>
-    public CT_Path SetStroke(bool? stroke) => SetBoolAttr("Stroke", stroke);
+
 
     /// <summary>【可选属性】获取 图形是否被勾边，缺省 true。</summary>
     public bool GetStroke() => GetBoolAttr("Stroke", true);
 
     /// <summary>【可选属性】设置 图形是否被填充（null 删除属性，缺省 false）。</summary>
-    public CT_Path SetFill(bool? fill) => SetBoolAttr("Fill", fill);
+
 
     /// <summary>【可选属性】获取 图形是否被填充，缺省 false。</summary>
     public bool GetFill() => GetBoolAttr("Fill", false);
