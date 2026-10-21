@@ -4,8 +4,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Ofd.Core\Ofd.Core.csproj" />
-    <ProjectReference Include="..\Ofd.Reader\Ofd.Reader.csproj" />
     <ProjectReference Include="..\Ofd.Gm\Ofd.Gm.csproj" />
-    <ProjectReference Include="..\Ofd.Crypto\Ofd.Crypto.csproj" />
+    <ProjectReference Include="..\Ofd.Pkg\Ofd.Pkg.csproj" />
+    <ProjectReference Include="..\Ofd.Reader\Ofd.Reader.csproj" />
   </ItemGroup>
 </Project>

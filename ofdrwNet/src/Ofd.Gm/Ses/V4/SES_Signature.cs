@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography.X509Certificates;
+﻿using BcX509Certificate = Org.BouncyCastle.X509.X509Certificate;
 using Org.BouncyCastle.Asn1;
 
 namespace Ofd.Gm.Ses.V4;
@@ -73,9 +73,9 @@ public class SES_Signature : Asn1Encodable
     }
 
     /// <summary>设置签章者证书（使用证书 DER 编码）。</summary>
-    public SES_Signature SetCert(X509Certificate cert)
+    public SES_Signature SetCert(BcX509Certificate cert)
     {
-        _cert = new DerOctetString(cert.GetRawCertData());
+        _cert = new DerOctetString(cert.GetEncoded());
         return this;
     }
 
