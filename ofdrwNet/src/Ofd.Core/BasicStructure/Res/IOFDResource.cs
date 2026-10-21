@@ -35,8 +35,7 @@ public static class OFDResourceFactory
                 return new MultiMedias(element);
             case "ofd:CompositeGraphicUnits":
             case "CompositeGraphicUnits":
-                // TODO(P1-pageobj): CompositeGraphicUnits（依赖 CT_VectorG 与内容对象）随内容对象批次补齐
-                throw new NotSupportedException("CompositeGraphicUnits 资源容器尚未移植（P1-pageobj）");
+                return new global::Ofd.Core.CompositeObj.CompositeGraphicUnits(element);
             default:
                 var lower = qName.ToLowerInvariant();
                 if (lower.Contains("draw")) return new DrawParams(element);

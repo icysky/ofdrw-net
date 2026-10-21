@@ -18,7 +18,22 @@ public class CT_Action : OFDElement
     /// <summary>【必选属性】获取 事件类型，未知抛异常。</summary>
     public EventType GetEvent() => EventTypeExtensions.GetInstance(AttributeValue("Event"));
 
-    // TODO(P1-path): SetRegion/GetRegion（启动区域 CT_Region，依赖路径体系 graph.tight.method）
+    /// <summary>
+    /// 【可选】设置 多个复杂区域为该链接对象的启动区域
+    /// （不出现时以所在图元或页面的外接矩形作为启动区域，见 9.3）。
+    /// </summary>
+    public CT_Action SetRegion(global::Ofd.Core.Graph.Tight.CT_Region region)
+    {
+        Set(region);
+        return this;
+    }
+
+    /// <summary>【可选】获取 启动区域，不存在 null。</summary>
+    public global::Ofd.Core.Graph.Tight.CT_Region? GetRegion()
+    {
+        var e = GetOFDElement("Region");
+        return e == null ? null : new global::Ofd.Core.Graph.Tight.CT_Region(e);
+    }
 
     /// <summary>【必选】设置 动作（先移除已有五类动作元素再追加）。</summary>
     public CT_Action SetAction(IOFDAction action)

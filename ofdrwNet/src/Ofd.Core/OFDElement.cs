@@ -87,11 +87,11 @@ public class OFDElement
     public DomElement? GetOFDElement(string name) =>
         MatchElement(Proxy, name);
 
-    /// <summary>获取指定名称 OFD 元素并包装为指定 CT 对象。</summary>
-    public R? GetOFDElement<R>(string name, Func<DomElement, R> mapper) where R : OFDElement
+    /// <summary>获取指定名称 OFD 元素并包装为指定类型（Java 同类方法无类型约束，mapper 可返回任意类型）。</summary>
+    public R? GetOFDElement<R>(string name, Func<DomElement, R> mapper)
     {
         var e = GetOFDElement(name);
-        return e == null ? null : mapper(e);
+        return e == null ? default : mapper(e);
     }
 
     /// <summary>获取 OFD 元素中的文本（元素不存在时 null）。</summary>
