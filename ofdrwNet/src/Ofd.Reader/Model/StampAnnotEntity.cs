@@ -34,20 +34,44 @@ public class StampAnnotEntity
     {
         switch (_sesVersionHolder!.GetVersion())
         {
+            case SESVersion.V1:
+            {
+                var sesSignature = _sesVersionHolder.GetInstanceV1()
+                    ?? throw new BadOFDException("SES v1 签章数据无法解析");
+                FillPicture(sesSignature.GetToSign()?.GetEseal()?.GetEsealInfo()?.GetPicture());
+                break;
+            }
             case SESVersion.V4:
             {
                 var sesSignature = _sesVersionHolder.GetInstanceV4()
                     ?? throw new BadOFDException("SES v4 签章数据无法解析");
-                var picture = sesSignature.GetToSign()?.GetEseal()?.GeteSealInfo()?.GetPicture();
-                if (picture == null) return;
-                _imgType = picture.GetType()?.GetString();
-                _imageByte = picture.GetData()?.GetOctets() ?? Array.Empty<byte>();
+                FillPicture(sesSignature.GetToSign()?.GetEseal()?.GeteSealInfo()?.GetPicture());
+                break;
+            }
+            case SESVersion.V5:
+            {
+                var sesSignature = _sesVersionHolder.GetInstanceV5()
+                    ?? throw new BadOFDException("SES v5 签章数据无法解析");
+                FillPicture(sesSignature.GetToSign()?.GetEseal()?.GeteSealInfo()?.GetPicture());
                 break;
             }
             default:
-                // TODO(P3-ses-v1v5): v1/v5 印章图片提取随对应结构批次实现
-                throw new NotSupportedException($"SES {_sesVersionHolder.GetVersion()} 印章图片提取尚未移植（TODO(P3-ses-v1v5)）");
+                throw new NotSupportedException($"SES {_sesVersionHolder.GetVersion()} 印章图片提取尚未移植");
         }
+    }
+
+    private void FillPicture(Ofd.Gm.Ses.V1.SES_ESPictrueInfo? picture)
+    {
+        if (picture == null) return;
+        _imgType = picture.GetType()?.GetString();
+        _imageByte = picture.GetData()?.GetOctets() ?? Array.Empty<byte>();
+    }
+
+    private void FillPicture(Ofd.Gm.Ses.V5.SES_ESPictrueInfo? picture)
+    {
+        if (picture == null) return;
+        _imgType = picture.GetType()?.GetString();
+        _imageByte = picture.GetData()?.GetOctets() ?? Array.Empty<byte>();
     }
 
     /// <summary>签名的外观序列。</summary>

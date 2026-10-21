@@ -1,9 +1,11 @@
 using System.IO.Compression;
 using Ofd.Gm.Ses.Parse;
-using Ofd.Gm.Ses.V1;
 using Ofd.Gm.Ses.V4;
 using Org.BouncyCastle.Asn1;
 using Xunit;
+// v1 与 v4 存在同名结构类，此处仅按需取用 v1 的印章图片与头信息
+using SES_Header = Ofd.Gm.Ses.V1.SES_Header;
+using SES_ESPictrueInfo = Ofd.Gm.Ses.V1.SES_ESPictrueInfo;
 
 namespace Ofd.Tests.Gm;
 
