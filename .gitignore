@@ -1,0 +1,39 @@
+# ===== .NET =====
+bin/
+obj/
+artifacts/
+out/
+publish/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.binlog
+project.lock.json
+.vs/
+
+# ===== Java =====
+target/
+build/
+*.class
+*.jar
+.gradle/
+.mvn/wrapper/maven-wrapper.jar
+
+# ===== IDE / 工具 =====
+.freebuff/
+.vscode/
+.idea/
+*.iml
+*.swp
+
+# ===== 操作系统 =====
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# ===== 临时文件 =====
+*.log
+*.tmp
+~$*
