@@ -71,7 +71,19 @@ public class Document : OFDElement
         return e == null ? null : new CT_Permission(e);
     }
 
-    // TODO(P1-action): SetActions/GetActions 待 action 包移植后补齐
+    /// <summary>【可选】设置 文档关联的动作序列。</summary>
+    public Document SetActions(global::Ofd.Core.Action.Actions actions)
+    {
+        Set(actions);
+        return this;
+    }
+
+    /// <summary>【可选】获取 文档关联的动作序列，不存在 null。</summary>
+    public global::Ofd.Core.Action.Actions? GetActions()
+    {
+        var e = GetOFDElement("Actions");
+        return e == null ? null : new global::Ofd.Core.Action.Actions(e);
+    }
 
     /// <summary>【可选】设置 文档视图首选项。</summary>
     public Document SetVPreferences(CT_VPreferences vPreferences)

@@ -4,7 +4,7 @@ using Ofd.Core.BasicType;
 namespace Ofd.Core.Action.ActionType.ActionGoto;
 
 /// <summary>目标区域（图 75 目标区域结构）。</summary>
-public class CT_Dest : OFDElement
+public class CT_Dest : OFDElement, IOFDGotoTarget
 {
     public CT_Dest(Dom.DomElement proxy) : base(proxy) { }
 
