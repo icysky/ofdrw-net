@@ -30,7 +30,7 @@ public class ResManager
 
     private readonly AtomicCounter _maxUnitId;
     private readonly OFDDir? _root;
-    private readonly DocDir _docDir;
+    private DocDir _docDir;
 
     private MultiMedias? _medias;
     private DrawParams? _drawParams;
@@ -445,5 +445,13 @@ public class ResManager
     public List<ST_ID> GetNewResIds() => NewResIds;
 
     /// <summary>获取当前操作的文档容器。</summary>
+    /// <summary>切换绑定的文档目录（用于与页面解析引擎共用同一容器实例，保证缓存同源）。</summary>
+    public ResManager SetDocDir(DocDir docDir)
+    {
+        if (docDir == null) return this;
+        _docDir = docDir;
+        return this;
+    }
+
     public DocDir GetDocDir() => _docDir;
 }

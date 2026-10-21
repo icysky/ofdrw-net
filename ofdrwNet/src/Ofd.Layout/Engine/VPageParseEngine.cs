@@ -1,4 +1,4 @@
-using Ofd.Core.BasicStructure.Doc;
+﻿using Ofd.Core.BasicStructure.Doc;
 using Ofd.Core.BasicStructure.PageObj;
 using Ofd.Core.BasicStructure.PageObj.Layer;
 using Ofd.Core.BasicStructure.PageObj.Layer.Block;
@@ -68,6 +68,9 @@ public class VPageParseEngine
         }
         _pages = pages;
         _pagesDir = docDir.ObtainPages();
+
+        // 与页面引擎共用同一 DocDir 实例，避免容器缓存分叉（资源/占位区块文件写入同一缓存树）
+        _resManager.SetDocDir(docDir);
     }
 
     /// <summary>解析虚拟页面队列为 OFD 页面。</summary>
