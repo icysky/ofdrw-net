@@ -67,6 +67,9 @@ public class OFDDoc : IDisposable
     /// <summary>页面解析前处理器。</summary>
     private IVPageHandler? _onPageHandler;
 
+    /// <summary>注释渲染器（仅在需要时初始化）。</summary>
+    private AnnotationRender? _annotationRender;
+
     /// <summary>在指定路径创建 OFD 文件。</summary>
     public OFDDoc(string outPath) : this()
     {
@@ -273,6 +276,23 @@ public class OFDDoc : IDisposable
     public OFDDoc OnPage(IVPageHandler? handler)
     {
         _onPageHandler = handler;
+        return this;
+    }
+
+    /// <summary>
+    /// 向指定页添加注释（仅修改模式）。
+    /// </summary>
+    public OFDDoc AddAnnotation(int pageNum, Annotation? annotation)
+    {
+        if (annotation == null) return this;
+
+        if (_reader == null)
+            throw new InvalidOperationException("仅在修改模式下允许获取追加注释对象，请使用reader构造");
+
+        _annotationRender ??= new AnnotationRender(_ofdDir.ObtainDocDefault(), _prm, _maxUnitId);
+
+        var pageInfo = _reader.GetPageInfo(pageNum);
+        _annotationRender.Render(pageInfo, annotation);
         return this;
     }
 
