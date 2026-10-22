@@ -1,0 +1,152 @@
+# Ofd.Net
+
+[ofdrw](https://github.com/ofdrw/ofdrw)（Java）的 **.NET 10** 移植：OFD 文件的读取、编辑、排版生成、数字签名、加密、OFD-A 归档转换与文档合并。
+
+- **类级 1:1 移植**：Java 侧 454 个类全部对应实现（`pkg` 中 3 个 DOM 工具类按等价能力合并）
+- **测试**：425 个测试，全绿（单元 + 端到端 + 结构签名 golden）
+- **无 Java 运行时依赖**：加解密、签名、字体度量、图像处理均使用 .NET 生态（BouncyCastle / SkiaSharp）
+
+## 模块
+
+| 工程 | 对应 Java 模块 | 职责 |
+|---|---|---|
+| `Ofd.Core` | `ofdrw-core` | OFD 数据模型（文档结构、页面、图元、字体、签名、注释、动作） |
+| `Ofd.Pkg` | `ofdrw-pkg` | 虚拟容器（`OFDDir`/`DocDir`/`PagesDir`/`ResDir`）、打包与解包 |
+| `Ofd.Reader` | `ofdrw-reader` | `OFDReader`、资源定位、内容抽取、关键字检索、旧版读取器 |
+| `Ofd.Crypto` | `ofdrw-crypto` | 加密/解密（口令、证书、FEK） |
+| `Ofd.Sign` | `ofdrw-sign` | 数字签名/签章与验签（GB/T 35275、SES V1/V4/V5） |
+| `Ofd.Gm` | `ofdrw-gm` | 国密结构（SM2/SM3、证书、SES 结构） |
+| `Ofd.Font` | `ofdrw-font` | 字体度量（SkiaSharp）、宽度映射表 |
+| `Ofd.Layout` | `ofdrw-layout` | 排版引擎：Div 树 → 分段 → 虚拟页面 → 页面图元 |
+| `Ofd.Archive` | `ofdrw-archive` | OFD-A 合规检查（23 条规则）与转换（23 个处理器） |
+| `Ofd.Tool` | `ofdrw-tool` | 文档合并、页面删除、裸文档构造 |
+
+## 快速上手
+
+### 1. 排版生成 OFD
+
+```csharp
+using Ofd.Layout;
+using Ofd.Layout.Element;
+
+using var doc = new OFDDoc("out.ofd");
+doc.Add(new Paragraph("Hello OFD", 5));
+doc.Add(new Div(100, 40).SetBackgroundColor(230, 240, 255));
+// Dispose / Close 时完成布局并打包
+```
+
+### 2. 读取内容
+
+```csharp
+using var reader = new OFDReader("out.ofd");
+int pages = reader.GetNumberOfPages();
+var page  = reader.GetPage(1);          // 页面对象（图层 → 图元）
+```
+
+### 3. 关键字检索
+
+```csharp
+using Ofd.Reader.Keyword;
+
+var hits = KeywordExtractor.GetKeyWordPositionList(reader, "关键词");
+// hits[i].GetPage() / GetBox()（单位 mm，含跨行断字匹配）
+```
+
+### 4. OFD-A 检查与转换
+
+```csharp
+using Ofd.Archive.Check;
+using Ofd.Archive.Convert;
+
+var violations = new OFDArchiveChecker().Check("in.ofd");   // 23 条规则
+
+new OFDArchiveConverter().Convert("in.ofd", "out-ofda.ofd"); // 23 个去技术化处理器
+```
+
+加密文档需先配置解密器：
+
+```csharp
+new OFDArchiveConverter()
+    .AddDecryptor(new Ofd.Crypto.Decryptor.UserPasswordDecryptor("张三", "12345678"))
+    .Convert("encrypted.ofd", "out-ofda.ofd");
+```
+
+### 5. 签名与验签
+
+```csharp
+using Ofd.Sign;
+using Ofd.Sign.SignContainer;
+using Ofd.Sign.Verify;
+using Ofd.Sign.Verify.Container;
+
+using (var reader = new OFDReader("in.ofd"))
+using (var signer = new OFDSigner(reader, "signed.ofd"))
+    signer.SetSignContainer(new GBT35275DSContainer(cert, privateKey)).ExeSign();
+
+using (var reader = new OFDReader("signed.ofd"))
+using (var validator = new OFDValidator(reader))
+{
+    validator.SetValidator(new GBT35275ValidateContainer());
+    validator.ExeValidate();
+}
+```
+
+### 6. 合并与页面删除
+
+```csharp
+using Ofd.Tool.Merge;
+
+using (var merger = new OFDMerger("merged.ofd"))
+{
+    merger.Add("a.ofd");            // 全部页面
+    merger.Add("b.ofd", 2, 3);      // 指定页面
+}
+
+using (var deleter = new OFDPageDeleter("merged.ofd", "trimmed.ofd"))
+    deleter.Delete(0);              // 索引从 0 起
+```
+
+## 构建与测试
+
+```powershell
+# 构建（单进程，避免多进程 Roslyn 占用大量内存）
+dotnet build tests\Ofd.Tests\Ofd.Tests.csproj -c Release -m:1 -p:UseSharedCompilation=false
+
+# 分批测试（测试已串行化：xunit.runner.json 关闭并行）
+dotnet test -c Release --no-build --filter "FullyQualifiedName~Ofd.Tests.Layout"
+dotnet test -c Release --no-build --filter "FullyQualifiedName~Ofd.Tests.Archive|FullyQualifiedName~Ofd.Tests.Integration"
+```
+
+> **内存提示**：测试集包含 SkiaSharp 图像/字体用例，一次性跑全量在低内存机器上可能吃紧。
+> 建议按命名空间分批执行；仓库内的 `tools/Smoke` 提供不启动 testhost 的最小验证（约 60 MB）。
+
+### 结构签名 golden
+
+`tests/Ofd.Tests/Golden/LayoutArchiveGoldenTests.cs` 把产物压成稳定文本与
+`tests/Ofd.Tests/TestData/layout-archive-golden.txt` 比对（页面图层、图元边界、路径算子、转换后条目）。
+
+修改产物结构后重建基线：
+
+```powershell
+$env:OFDNET_UPDATE_GOLDEN="1"
+dotnet test -c Release --no-build --filter "FullyQualifiedName~LayoutArchiveGoldenTests"
+```
+
+## 已知差异与限制
+
+| 项 | 说明 |
+|---|---|
+| **JBIG2 解码** | SkiaSharp 不内置 JBIG2 解码器，`ImageUtils.ReadJb2` 抛 `NotSupportedException` |
+| **SES 电子签章深度解析** | `DLOFDReader`（旧版、已标注过时）不解析 STAMP 结构，签章注释返回空列表 |
+| **字体度量** | 与 Java 一致依赖运行环境字体；需要确定性排版时使用带宽度映射表的字体（Times New Roman / Noto） |
+| **归并文档的 DocType** | `OFDMerger` 产出为新建文档（`DocType=OFD`），需再转换一次才符合 OFD-A |
+
+## 目录结构
+
+```
+src/
+  Ofd.Core/  Ofd.Pkg/  Ofd.Reader/  Ofd.Crypto/  Ofd.Sign/
+  Ofd.Gm/    Ofd.Font/ Ofd.Layout/  Ofd.Archive/ Ofd.Tool/
+tests/Ofd.Tests/           单元 / 集成 / golden 测试
+tools/Smoke/               最小控制台验证程序（不启动 testhost）
+```
