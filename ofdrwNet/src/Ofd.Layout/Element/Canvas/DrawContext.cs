@@ -45,6 +45,9 @@ public class DrawContext : IDisposable
     /// 填充颜色：支持 string（#000000 / rgb() / rgba()）、CT_Color、IColorClusterType、
     /// CanvasPattern、CanvasGradient、CanvasRadialGradient。
     /// </summary>
+    /// <summary>是否启用光学字距（ASCII 按字形墨迹 + 固定间隙推进）。</summary>
+    public bool OpticalKerning { get; set; }
+
     public object? FillStyle;
 
     /// <summary>描边颜色（同上）。</summary>
@@ -358,6 +361,9 @@ public class DrawContext : IDisposable
 
         // 字体样式字符串 → 字体设置
         var existFont = FontStyleToSetting(Font, _state.Font);
+
+        // 光学字距（仅影响 ASCII）：解决等宽字体中「数字后紧跟字母过挤」
+        _state.Font.SetOpticalKerning(OpticalKerning);
 
         var fontId = existFont != null
             ? existFont.GetID()

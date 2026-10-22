@@ -1,4 +1,5 @@
-﻿using Ofd.Font;
+﻿using SkiaSharp;
+using Ofd.Font;
 using Ofd.Layout.Element;
 using FontType = Ofd.Font.Font;
 
@@ -129,7 +130,78 @@ public class FontSetting : ITextFontInfo
     }
 
     /// <summary>字符宽度（mm）。</summary>
-    public double CharWidth(char c) => Box(c).Width;
+    /// <summary>是否启用光学字距（仅影响 ASCII 可打印字符）。</summary>
+    private bool _opticalKerning;
+
+    /// <summary>字形墨迹宽度缓存。</summary>
+    private readonly Dictionary<char, double> _inkCache = new();
+
+    /// <summary>
+    /// 设置光学字距：按「字形墨迹 + 固定间隙」推进，而不是字体默认的等宽 advance。
+    /// <para>
+    /// 适用场景：中文等宽字体的 ASCII 为 0.5em 等宽设计，但数字字面窄、字母（如 M/X）墨迹宽，
+    /// 等宽 advance 会导致「数字之后紧跟字母时视觉过挤」。开启后各字符间隙趋于一致。
+    /// </para>
+    /// </summary>
+    public FontSetting SetOpticalKerning(bool opticalKerning)
+    {
+        _opticalKerning = opticalKerning;
+        return this;
+    }
+
+    /// <summary>是否启用光学字距。</summary>
+    public bool IsOpticalKerning() => _opticalKerning;
+
+    /// <summary>字符宽度：启用光学字距时，ASCII 用「墨迹宽 + 间隙」。</summary>
+    public double CharWidth(char c) =>
+        _opticalKerning && IsOpticalTarget(c)
+            ? InkWidth(c) + OpticalGap()
+            : Box(c).Width;
+
+    /// <summary>光学字距的固定间隙（字号的 12%，下限 0.2mm）。</summary>
+    private double OpticalGap() => Math.Max(_fontSize * 0.12, 0.2);
+
+    private static bool IsOpticalTarget(char c) => c >= '!' && c <= '~';
+
+    /// <summary>字形墨迹宽度（mm），按字体文件即时测量并缓存。</summary>
+    private double InkWidth(char c)
+    {
+        if (_inkCache.TryGetValue(c, out double cached)) return cached;
+
+        double ink;
+        string? path = _fontObj.GetFontFile();
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        {
+            ink = Box(c).Width; // 无字体文件（系统字体）时退回原宽度
+        }
+        else
+        {
+            using var typeface = SKTypeface.FromFile(path);
+            if (typeface == null)
+            {
+                ink = Box(c).Width;
+            }
+            else
+            {
+                using var font = new SKFont(typeface, (float)_fontSize);
+                var glyphs = font.GetGlyphs(c.ToString());
+                if (glyphs.Length == 0)
+                {
+                    ink = Box(c).Width;
+                }
+                else
+                {
+                    // 用字形轮廓的紧密边界作为“墨迹宽”，比 MeasureText 的 advance 更准
+                    using var glyphPath = font.GetGlyphPath(glyphs[0]);
+                    double width = glyphPath?.Bounds.Width ?? 0;
+                    ink = width > 0 ? width : Box(c).Width;
+                }
+            }
+        }
+
+        _inkCache[c] = ink;
+        return ink;
+    }
 
     /// <summary>字符所占空间（mm）。</summary>
     public TextBounds Box(char c)

@@ -207,6 +207,17 @@ var bold = Ofd.Font.BuiltinFonts.NotoSerif(bold: true);
 > Noto Serif SC 由 Windows 的 `NotoSerifSC-VF.ttf`（可变字体）固化出的静态实例（wght 400/700），
 > 避免阅读器对可变字体兼容性差；仅缺扩展 B 区 `𠮷`。
 
+**光学字距（可选，默认关闭）**：`DrawContext.OpticalKerning = true`（演示：`--optical-kerning`）
+让 ASCII 按「字形墨迹宽 + 字号 12% 间隙」推进，修正等宽字体中数字/字母间隙不均：
+
+| 仿宋 4mm | 默认 | 光学字距 |
+|---|---|---|
+| 数字 `0/1` | 2.000 | 1.61 ~ 1.81 |
+| 字母 `M/A/X` | 2.000 | 2.17 ~ 2.40 |
+| 字间间隙 | 0.26 ~ 0.77（不均） | **统一 0.48** |
+
+> 目前仅作用于画布文本（`DrawContext.FillText`），段落文本尚未覆盖。
+
 **为什么发票演示默认用 Noto Serif SC**：仿宋的 ASCII 是等宽 0.5em 设计（`advance=2.000mm`@4mm），
 而 `M` 的墨迹宽达 1.922mm → 紧跟数字时只剩 0.26mm 间隙，视觉上「字母挤在数字后面」。
 Noto Serif SC 的拉丁为比例字宽（`M`=3.9mm、`1`=1.88mm），间隙分布均匀。
@@ -362,7 +373,7 @@ java -cp "<cp>;tools\javaprobe\classes" Probe validate tools\javaprobe\out\cs-se
 | **JBIG2 解码** | SkiaSharp 不内置 JBIG2 解码器，`ImageUtils.ReadJb2` 抛 `NotSupportedException` |
 | **SES 电子签章深度解析** | `DLOFDReader`（旧版、已标注过时）不解析 STAMP 结构，签章注释返回空列表 |
 | **字体度量** | 默认内置仿宋（发票演示用内置 Noto Serif SC）；均随包分发，跨平台一致 |
-| **仿宋的 ASCII 字宽** | 等宽 0.5em，字母（如 `M`）墨迹接近满格 → 数字后紧跟字母时视觉偏挤；需要混排编号时改用 Noto Serif SC |
+| **仿宋的 ASCII 字宽** | 等宽 0.5em，字母（如 `M`）墨迹接近满格 → 数字后紧跟字母时视觉偏挤；可改用 Noto Serif SC，或开 `OpticalKerning`（仅画布文本） |
 | **字体子集化** | 数科等阅读器对 Noto 子集字体渲染异常（字符叠加），已回退为系统字体/完整字体；`tools/fonts/make_subsets.py` 仅供实验 |
 | **归并文档的 DocType** | `OFDMerger` 产出为新建文档（`DocType=OFD`），需再转换一次才符合 OFD-A |
 | **示例印章的自签名** | ofdrw 测试资源 `SESealData.DER`（证书 2018~2019、名称「测试单位名称 合同专用章」）**印章自签名无效**，数科版式会提示「签章无效」；该印章仅用于结构对拍。C# 侧 `SignProbe`/`SignTests` 自建印章自签名有效（证书为自签，阅读器可能提示「证书不受信」） |

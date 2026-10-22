@@ -33,6 +33,7 @@ double wmFontSize = 4.5d;
 bool subset = false;
 
 bool watermark = true;
+bool opticalKerning = false;
 
 string? bodyFontOverride = null;
 string? titleFontOverride = null;
@@ -50,6 +51,7 @@ for (int i = 0; i < args.Length - 1; i++)
     else if (args[i] == "--no-subset") subset = false;
     else if (args[i] == "--subset") subset = true;
     else if (args[i] == "--no-watermark") watermark = false;
+    else if (args[i] == "--optical-kerning") opticalKerning = true;
     else if (args[i] == "--seal-type" && i + 1 < args.Length)
         sealType = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
     else if (args[i] == "--wm-font-size" && i + 1 < args.Length)
@@ -104,7 +106,7 @@ try
         (bodyFontPath, titleFontPath) = PrepareSubsets(outDir, bodyFontPath, titleFontPath, charset);
     }
 
-    BuildPlain(plain, bodyFontPath, titleFontPath);
+    BuildPlain(plain, bodyFontPath, titleFontPath, opticalKerning);
     Console.WriteLine($"1) 生成: {plain} ({new FileInfo(plain).Length / 1024} KB)");
 
     // 2) 双行 45° 全屏水印（可用 --no-watermark 跳过，便于定位渲染问题）
@@ -292,12 +294,12 @@ static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, EC
         new DerBitString(sig));
 }
 
-static void BuildPlain(string plainPath, string bodyFont, string titleFont)
+static void BuildPlain(string plainPath, string bodyFont, string titleFont, bool opticalKerning = false)
 {
     using var doc = new OFDDoc(plainPath);
     // A4 默认页边距 31.7/25.4 → 版心仅 146.6mm 宽；改 15mm 后版心 180×267，容纳 170mm 画布
     doc.SetDefaultPageLayout(PageLayout.A4().SetMargin(15));
-    doc.Add(new Canvas(170, 240, new InvoiceDrawer(bodyFont, titleFont)));
+    doc.Add(new Canvas(170, 240, new InvoiceDrawer(bodyFont, titleFont, opticalKerning)));
 }
 
 /// <summary>从已排版文档的 Content.xml 中收集实际渲染的全部字符。</summary>
@@ -440,18 +442,21 @@ internal sealed class InvoiceDrawer : IDrawer
     private readonly string _body;
     private readonly string _title;
     private readonly string _bodyName;
+    private readonly bool _opticalKerning;
     private readonly string _titleName;
 
-    public InvoiceDrawer(string bodyFontPath, string titleFontPath)
+    public InvoiceDrawer(string bodyFontPath, string titleFontPath, bool opticalKerning = false)
     {
         _body = bodyFontPath;
         _title = titleFontPath;
+        _opticalKerning = opticalKerning;
         _bodyName = FontNames.Of(bodyFontPath);
         _titleName = FontNames.Of(titleFontPath, "Bold");
     }
 
     public void Draw(DrawContext ctx)
     {
+        ctx.OpticalKerning = _opticalKerning;
         ctx.AddFont(_bodyName, _body);
         ctx.AddFont(_titleName, _title);
 
