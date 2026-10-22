@@ -188,6 +188,8 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 3. 印章图片建议为**不透明 RGB PNG**（颜色类型 2）：带 alpha 的图在部分阅读器中解码失败，
    表现为页面与「印章属性」中都看不到样章
 
+可选参数：`--seal <图片>`、`--font-dir <目录>`、`--out <目录>`、`--no-reencode`（保留原图 alpha）、`--ride`（3 页合同骑缝章）。
+
 工具链已内置处理：`tools/InvoiceDemo` 用 `PrepareOpaquePng` 重编码并统一 40mm；
 `tools/SignProbe inspect` 可查看印章证书、图片类型/尺寸与自签名有效性。
 

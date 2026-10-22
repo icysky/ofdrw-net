@@ -25,11 +25,15 @@ using BcX509Certificate = Org.BouncyCastle.X509.X509Certificate;
 string fontDir = @"E:\NewProjects\大庆\backend\bin\ManualRun\fonts";
 string sealPath = @"E:\NewProjects\大庆\backend\bin\ManualRun\印章\stamp.png";
 string outDir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "out");
+bool ride = false;
+bool reencode = true;
 for (int i = 0; i < args.Length - 1; i++)
 {
     if (args[i] == "--font-dir") fontDir = args[i + 1];
     else if (args[i] == "--seal") sealPath = args[i + 1];
     else if (args[i] == "--out") outDir = args[i + 1];
+    else if (args[i] == "--ride") ride = true;
+    else if (args[i] == "--no-reencode") reencode = false;
 }
 
 outDir = Path.GetFullPath(outDir);
@@ -44,6 +48,8 @@ Console.WriteLine($"title    : {Path.GetFileName(titleFontPath)} 存在={File.Ex
 Console.WriteLine($"seal     : {sealPath} 存在={File.Exists(sealPath)}");
 if (!File.Exists(bodyFontPath) || !File.Exists(titleFontPath) || !File.Exists(sealPath))
     return 2;
+
+if (ride) return RunRideDemo(bodyFontPath, sealPath, outDir, reencode);
 
 const string BodyFont = "发票仿宋";
 const string TitleFont = "发票标题";
@@ -81,7 +87,7 @@ try
 
     // 3) 用真实印章图片签章
     var (priv, cert) = NewSm2Cert();
-    var seal = BuildSealFromImage(sealPath, cert, priv, outDir);
+    var seal = BuildSealFromImage(sealPath, cert, priv, outDir, reencode);
 
     string sealedOfd = Path.Combine(outDir, "invoice-sealed.ofd");
     using (var reader = new OFDReader(watermarked))
@@ -136,8 +142,15 @@ static (ECPrivateKeyParameters, BcX509Certificate) NewSm2Cert(long serial = 81)
     return ((ECPrivateKeyParameters)kp.Private, cert);
 }
 
-static byte[] PrepareOpaquePng(string imagePath, string outDir)
+static byte[] PrepareOpaquePng(string imagePath, string outDir, bool reencode)
 {
+    if (!reencode)
+    {
+        byte[] raw = File.ReadAllBytes(imagePath);
+        Console.WriteLine($"   印章图未重编码（保留原 alpha）: {imagePath} ({raw.Length / 1024} KB)");
+        return raw;
+    }
+
     using var src = SKBitmap.Decode(imagePath)
         ?? throw new InvalidOperationException("无法解码印章图片: " + imagePath);
 
@@ -161,11 +174,11 @@ static byte[] PrepareOpaquePng(string imagePath, string outDir)
     return bytes;
 }
 
-static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, ECPrivateKeyParameters priv, string outDir)
+static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, ECPrivateKeyParameters priv, string outDir, bool reencode)
 {
     // 重新编码为「不透明」PNG：部分阅读器对带 alpha 通道的印章图解码失败，
     // 导致印章既不显示在页面上，也不显示在印章属性中。
-    byte[] png = PrepareOpaquePng(imagePath, outDir);
+    byte[] png = PrepareOpaquePng(imagePath, outDir, reencode);
     int pxW, pxH;
     using (var bitmap = SKBitmap.Decode(png))
     {
@@ -201,6 +214,54 @@ static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, EC
 
     return new V4.SESeal(sealInfo, new DerOctetString(cert.GetEncoded()), GMObjectIdentifiers.sm2sign_with_sm3,
         new DerBitString(sig));
+}
+
+static int RunRideDemo(string bodyFontPath, string sealPath, string outDir, bool reencode)
+{
+    try
+    {
+        // 3 页合同：每页一段，右侧骑缝章按页数平分 40mm 印章
+        string plain = Path.Combine(outDir, "ride-plain.ofd");
+        using (var doc = new OFDDoc(plain))
+        {
+            doc.SetDefaultPageLayout(PageLayout.A4().SetMargin(20));
+            doc.Add(new Paragraph("合同首页", 5).SetHeight(200).SetIntegrity(true));
+            doc.Add(new Paragraph("合同正文（第二页）", 5).SetHeight(200).SetIntegrity(true));
+            doc.Add(new Paragraph("合同末页", 5).SetHeight(200).SetIntegrity(true));
+        }
+
+        var (priv, cert) = NewSm2Cert(82);
+        var seal = BuildSealFromImage(sealPath, cert, priv, outDir, reencode);
+
+        string sealedOfd = Path.Combine(outDir, "ride-sealed.ofd");
+        using (var reader = new OFDReader(plain))
+        using (var signer = new OFDSigner(reader, sealedOfd))
+        {
+            signer.SetSignContainer(new SESV4Container(priv, seal, cert))
+                .AddApPos(new RidingStampPos(Side.Right, null, 40, 40))
+                .ExeSign();
+        }
+
+        string? annotInfo = null;
+        using (var zip = System.IO.Compression.ZipFile.OpenRead(sealedOfd))
+        {
+            var entry = zip.Entries.First(e => e.FullName == "Doc_0/Signs/Sign_0/Signature.xml");
+            using var stream = entry.Open();
+            using var sr = new StreamReader(stream);
+            string xml = sr.ReadToEnd();
+            var matches = System.Text.RegularExpressions.Regex.Matches(xml, "<ofd:StampAnnot[^>]*>");
+            annotInfo = string.Join(" | ", matches.Select(m => m.Value));
+        }
+
+        Console.WriteLine($"RIDE-OK {sealedOfd}");
+        Console.WriteLine("  " + annotInfo);
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine("RIDE-FAIL " + ex);
+        return 1;
+    }
 }
 
 /// <summary>发票版式绘制器：全部使用外部字体。</summary>
