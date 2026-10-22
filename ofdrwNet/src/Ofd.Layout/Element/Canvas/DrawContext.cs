@@ -793,12 +793,53 @@ public class DrawContext : IDisposable
     {
         if (string.IsNullOrEmpty(fontSettingStr) || fs == null) return null;
 
-        string[] arr = fontSettingStr.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (arr.Length < 2) return null;
+        // 解析顺序改为「从左到右」：字体族允许包含空格（如 Noto Serif SC）。
+        // 语法：[italic] [weight] <size>(mm|px) <family...>  其中 family 可带引号。
+        // 注：原实现从右取 token，导致 "4mm Noto Serif SC" 被拆成 family="SC"、字号解析失败（回退 1）。
+        var tokens = Tokenize(fontSettingStr);
+        if (tokens.Count == 0) return null;
 
-        // 字体族
-        int off = arr.Length - 1;
-        string fontFamily = arr[off].Trim();
+        int cursor = 0;
+        bool italic = false;
+        int fontWeight = 400;
+        double? fontSize = null;
+
+        while (cursor < tokens.Count)
+        {
+            string token = tokens[cursor];
+            string lower = token.ToLowerInvariant();
+
+            if (lower is "italic" or "oblique")
+            {
+                italic = true;
+                cursor++;
+                continue;
+            }
+
+            if (TryParseWeight(lower, out int weight))
+            {
+                fontWeight = weight;
+                cursor++;
+                continue;
+            }
+
+            if (TryParseSize(token, out double size))
+            {
+                fontSize = size;
+                cursor++;
+                continue;
+            }
+
+            break; // 其余视为字体族
+        }
+
+        if (cursor >= tokens.Count) return null;
+
+        string fontFamily = string.Join(" ", tokens.Skip(cursor)).Trim();
+        if (fontFamily.Length >= 2 && fontFamily[0] == '"' && fontFamily[^1] == '"')
+            fontFamily = fontFamily[1..^1];
+        if (fontFamily.Length == 0) return null;
+
         var nameFont = new FontType(fontFamily, fontFamily);
 
         CT_Font? ctFont = null;
@@ -812,93 +853,80 @@ public class DrawContext : IDisposable
         }
 
         fs.SetFont(nameFont);
-
-        // 字号（支持 px / mm / 无单位）
-        off--;
-        if (off < 0) return ctFont;
-
-        string fontSizeStr = arr[off].Trim();
-        double fontSize = 1;
-        try
-        {
-            if (fontSizeStr.EndsWith("px", StringComparison.OrdinalIgnoreCase))
-                fontSize = double.Parse(fontSizeStr[..^2].Trim()) / PPM;
-            else if (fontSizeStr.EndsWith("mm", StringComparison.OrdinalIgnoreCase))
-                fontSize = double.Parse(fontSizeStr[..^2].Trim());
-            else
-                fontSize = double.Parse(fontSizeStr);
-        }
-        catch (FormatException)
-        {
-            fontSize = 1;
-        }
-        fs.SetFontSize(fontSize);
-
-        // 字体粗细
-        off--;
-        if (off < 0) return ctFont;
-
-        int fontWeight = 400;
-        switch (arr[off].Trim().ToLowerInvariant())
-        {
-            case "lighter":
-            case "100":
-                fontWeight = 100;
-                off--;
-                break;
-            case "200":
-                fontWeight = 200;
-                off--;
-                break;
-            case "300":
-                fontWeight = 300;
-                off--;
-                break;
-            case "normal":
-            case "400":
-                off--;
-                break;
-            case "500":
-                fontWeight = 500;
-                off--;
-                break;
-            case "600":
-                fontWeight = 600;
-                off--;
-                break;
-            case "bold":
-            case "700":
-                fontWeight = 700;
-                off--;
-                break;
-            case "800":
-                fontWeight = 800;
-                off--;
-                break;
-            case "bolder":
-            case "900":
-                fontWeight = 900;
-                off--;
-                break;
-        }
+        fs.SetFontSize(fontSize ?? 1);
         fs.SetFontWeight(fontWeight);
-
-        // 斜体
-        off--;
-        if (off < 0) return ctFont;
-
-        switch (arr[off].Trim())
-        {
-            case "italic":
-                fs.SetItalic(true);
-                break;
-            case "normal":
-            default:
-                fs.SetItalic(false);
-                break;
-        }
+        fs.SetItalic(italic);
 
         return ctFont;
+    }
+
+    /// <summary>按空格切分，但保留双引号内的整体（用于带空格的字体名）。</summary>
+    private static List<string> Tokenize(string text)
+    {
+        var result = new List<string>();
+        var current = new System.Text.StringBuilder();
+        bool quoted = false;
+
+        foreach (char c in text.Trim())
+        {
+            if (c == '"') { quoted = !quoted; current.Append(c); continue; }
+            if (char.IsWhiteSpace(c) && !quoted)
+            {
+                if (current.Length > 0) { result.Add(current.ToString()); current.Clear(); }
+                continue;
+            }
+            current.Append(c);
+        }
+
+        if (current.Length > 0) result.Add(current.ToString());
+        return result;
+    }
+
+    /// <summary>识别 CSS 字号：支持 mm / px / 无单位。</summary>
+    private bool TryParseSize(string token, out double size)
+    {
+        size = 0;
+        double value;
+
+        if (token.EndsWith("mm", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!double.TryParse(token[..^2], out value)) return false;
+            size = value;
+            return true;
+        }
+
+        if (token.EndsWith("px", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!double.TryParse(token[..^2], out value)) return false;
+            size = value / PPM;
+            return true;
+        }
+
+        if (!double.TryParse(token, out value)) return false;
+        size = value;
+        return true;
+    }
+
+    /// <summary>识别字重关键字。</summary>
+    private static bool TryParseWeight(string token, out int weight)
+    {
+        switch (token)
+        {
+            case "lighter": weight = 100; return true;
+            case "100": weight = 100; return true;
+            case "200": weight = 200; return true;
+            case "300": weight = 300; return true;
+            case "normal":
+            case "400": weight = 400; return true;
+            case "500": weight = 500; return true;
+            case "600": weight = 600; return true;
+            case "bold":
+            case "700": weight = 700; return true;
+            case "800": weight = 800; return true;
+            case "bolder":
+            case "900": weight = 900; return true;
+            default: weight = 400; return false;
+        }
     }
 
     /// <summary>像素 → 毫米。</summary>
