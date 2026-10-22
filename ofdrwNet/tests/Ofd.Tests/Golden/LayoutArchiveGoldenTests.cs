@@ -1,0 +1,225 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using Ofd.Archive.Convert;
+using Ofd.Core.BasicStructure.PageObj.Layer.Block;
+using Ofd.Font;
+using Ofd.Layout;
+using Ofd.Layout.Element;
+using Ofd.Layout.Element.Canvas;
+using Ofd.Reader;
+using Xunit;
+
+namespace Ofd.Tests.Golden;
+
+/// <summary>
+/// 排版 / 转换产物结构签名 golden：
+/// 把「页面 → 图层 → 图元（类型/尺寸/边界/文字）」与「转换后包结构」压成稳定文本，
+/// 与 <c>TestData/layout-archive-golden.txt</c> 比对，防止后续重构悄悄改变产物结构。
+/// <para>更新基线：设置环境变量 <c>OFDNET_UPDATE_GOLDEN=1</c> 运行本类。</para>
+/// </summary>
+public class LayoutArchiveGoldenTests : IDisposable
+{
+    private readonly string _root;
+    private readonly string _goldenFile;
+
+    public LayoutArchiveGoldenTests()
+    {
+        _root = Path.Combine(Path.GetTempPath(), "ofdnet_golden_" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(_root);
+
+        // 测试运行目录为 bin/Release/net10.0
+        _goldenFile = Path.Combine(AppContext.BaseDirectory, "TestData", "layout-archive-golden.txt");
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_root)) Directory.Delete(_root, true);
+        }
+        catch
+        {
+            // ignore
+        }
+    }
+
+    private string BuildDoc(string name)
+    {
+        string path = Path.Combine(_root, name);
+        using var doc = new OFDDoc(path);
+
+        // 使用带宽度映射表的字体，保证换行与 DeltaX 可预期
+        var p1 = new Paragraph(80, null);
+        p1.Add(new Span("Golden测试").SetFontSize(5).SetFont(Ofd.Font.FontName.TimesNewRoman.Font()));
+        doc.Add(p1);
+
+        var p2 = new Paragraph(60, null);
+        p2.Add(new Span("second line").SetFontSize(4).SetFont(Ofd.Font.FontName.TimesNewRoman.Font()));
+        doc.Add(p2);
+
+        doc.Add(new Canvas(40, 20, new Line(40, 20).SetBeginPoint(0, 0).SetEndPoint(30, 15)));
+
+        return path;
+    }
+
+    /// <summary>生成结构签名（不含随机 ID / 时间戳）。</summary>
+    private static string Signature(string ofd)
+    {
+        var sb = new StringBuilder();
+        using var reader = new OFDReader(ofd);
+
+        sb.AppendLine($"pages={reader.GetNumberOfPages()}");
+        sb.AppendLine($"docType={reader.GetOFDDir().GetOfd().GetDocType()}");
+
+        for (int i = 1; i <= reader.GetNumberOfPages(); i++)
+        {
+            var page = reader.GetPage(i);
+            var layers = page.GetContent()?.GetLayers() ?? new List<Ofd.Core.BasicStructure.PageObj.Layer.CT_Layer>();
+            sb.AppendLine($"page{i}.layers={layers.Count}");
+
+            foreach (var layer in layers)
+            {
+                sb.AppendLine($"page{i}.layer[{layer.GetType()}].blocks={layer.GetPageBlocks().Count}");
+                Walk(layer.GetPageBlocks(), sb, $"page{i}");
+            }
+        }
+
+        return sb.ToString();
+
+        static void Walk(List<Ofd.Core.BasicStructure.PageObj.Layer.IPageBlockType> blocks,
+            StringBuilder sb, string prefix)
+        {
+            foreach (var block in blocks)
+            {
+                switch (block)
+                {
+                    case TextObject text:
+                    {
+                        string content = string.Concat(text.GetTextCodes().Select(c => c.GetContent() ?? ""));
+                        var boundary = text.GetBoundary();
+                        sb.AppendLine($"{prefix}.text \"{content}\" size={F(text.GetSize())} " +
+                                      $"bnd={Box(boundary)} font={text.GetFont() != null} " +
+                                      $"codes={text.GetTextCodes().Count}");
+                        break;
+                    }
+                    case PathObject path:
+                    {
+                        sb.AppendLine($"{prefix}.path data=\"{path.GetAbbreviatedDataText()}\" " +
+                                      $"bnd={Box(path.GetBoundary())} stroke={path.GetStroke()} fill={path.GetFill()}");
+                        break;
+                    }
+                    case CT_PageBlock pageBlock:
+                        sb.AppendLine($"{prefix}.pageblock children={pageBlock.GetPageBlocks().Count}");
+                        Walk(pageBlock.GetPageBlocks(), sb, prefix + "/pb");
+                        break;
+                    default:
+                        sb.AppendLine($"{prefix}.other {block.GetType().Name}");
+                        break;
+                }
+            }
+        }
+    }
+
+    private static string F(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private static string Box(Ofd.Core.BasicType.ST_Box? box) =>
+        box == null
+            ? "none"
+            : $"{F(box.TopLeftX)},{F(box.TopLeftY)},{F(box.Width)},{F(box.Height)}";
+
+    /// <summary>转换后包结构签名：条目名 + DocType（排除 ID/时间敏感内容）。</summary>
+    private static string ArchiveSignature(string ofd)
+    {
+        var sb = new StringBuilder();
+        using var reader = new OFDReader(ofd);
+        sb.AppendLine($"docType={reader.GetOFDDir().GetOfd().GetDocType()}");
+        sb.AppendLine($"hasSignatures={reader.GetDefaultSignatures()?.GetSignatures().Count > 0}");
+
+        using var zip = ZipFile.OpenRead(ofd);
+        var names = zip.Entries.Select(e => e.FullName).OrderBy(n => n, StringComparer.Ordinal);
+        foreach (var name in names) sb.AppendLine("entry=" + name);
+
+        return sb.ToString();
+    }
+
+    /// <summary>把基准文件解析为「段落名 → 内容」。</summary>
+    private static Dictionary<string, string> ReadSections(string file)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!File.Exists(file)) return result;
+
+        string? current = null;
+        var body = new StringBuilder();
+
+        foreach (var line in File.ReadAllLines(file, Encoding.UTF8))
+        {
+            if (line.StartsWith("### ", StringComparison.Ordinal))
+            {
+                if (current != null) result[current] = body.ToString().TrimEnd('\n');
+                current = line[4..].Trim();
+                body.Clear();
+            }
+            else if (current != null)
+            {
+                body.AppendLine(line);
+            }
+        }
+
+        if (current != null) result[current] = body.ToString().TrimEnd('\n');
+        return result;
+    }
+
+    private void AssertGolden(string actual, string section)
+    {
+        string header = $"### {section}\n";
+        bool update = Environment.GetEnvironmentVariable("OFDNET_UPDATE_GOLDEN") == "1";
+
+        if (update)
+        {
+            // 更新模式：解析已有段落 → 覆盖当前段 → 按固定顺序重写（保证与测试执行顺序无关）
+            var sections = ReadSections(_goldenFile);
+            sections[section] = actual.TrimEnd('\n');
+
+            string[] order = { "layout", "archive" };
+            var sb = new StringBuilder();
+            foreach (var name in order)
+            {
+                if (!sections.TryGetValue(name, out var body)) continue;
+                sb.Append("### ").Append(name).Append('\n').Append(body).Append("\n\n");
+            }
+
+            File.WriteAllText(_goldenFile, sb.ToString().TrimEnd('\n') + "\n", Encoding.UTF8);
+            return;
+        }
+
+        Assert.True(File.Exists(_goldenFile), $"缺少 golden 基准文件: {_goldenFile}");
+        string golden = File.ReadAllText(_goldenFile, Encoding.UTF8);
+
+        int start = golden.IndexOf(header, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"基准中缺少段落 [{section}]");
+
+        int bodyStart = start + header.Length;
+        int end = golden.IndexOf("### ", bodyStart, StringComparison.Ordinal);
+        string expected = (end < 0 ? golden[bodyStart..] : golden[bodyStart..end]).TrimEnd('\n');
+
+        Assert.Equal(expected, actual.TrimEnd('\n'));
+    }
+
+    [Fact]
+    public void Layout_output_matches_structural_golden()
+    {
+        string ofd = BuildDoc("golden-layout.ofd");
+        AssertGolden(Signature(ofd), "layout");
+    }
+
+    [Fact]
+    public void Archive_conversion_matches_package_golden()
+    {
+        string src = BuildDoc("golden-archive-src.ofd");
+        string dst = Path.Combine(_root, "golden-archive.ofd");
+        new OFDArchiveConverter().Convert(src, dst);
+
+        AssertGolden(ArchiveSignature(dst), "archive");
+    }
+}
