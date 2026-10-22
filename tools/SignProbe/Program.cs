@@ -138,7 +138,10 @@ static void InspectSeal(string entryName, byte[] der)
     Console.WriteLine($"  证书主体 : {cert.SubjectDN}");
     Console.WriteLine($"  有效期   : {cert.NotBefore:yyyy-MM-dd} ~ {cert.NotAfter:yyyy-MM-dd}");
     Console.WriteLine($"  当前有效 : {DateTime.UtcNow >= cert.NotBefore && DateTime.UtcNow <= cert.NotAfter}");
-    Console.WriteLine($"  印章名称 : {sealInfo.GetProperty()?.GetName()?.GetString()}");
+    var prop = sealInfo.GetProperty();
+    Console.WriteLine($"  印章类型 : {prop?.GetSealType()?.Value}（1=单位印章，2=个人印章，其它为厂商/行业扩展）");
+    Console.WriteLine($"  证书类型 : {prop?.GetCertListType()?.Value}（1=数字证书，2=证书杂凑值）");
+    Console.WriteLine($"  印章名称 : {prop?.GetName()?.GetString()}");
     Console.WriteLine($"  印章ID   : {sealInfo.GetEsID()?.GetString()}");
 
     var pic = sealInfo.GetPicture();

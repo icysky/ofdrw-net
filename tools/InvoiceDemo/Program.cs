@@ -27,6 +27,7 @@ string sealPath = @"E:\NewProjects\大庆\backend\bin\ManualRun\印章\stamp.png
 string outDir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "out");
 bool ride = false;
 double sealAlpha = 0.7d;
+int sealType = 4;
 bool flatten = false;
 double wmFontSize = 4.5d;
 double wmIntervalX = 62d;
@@ -38,6 +39,8 @@ for (int i = 0; i < args.Length - 1; i++)
     else if (args[i] == "--out") outDir = args[i + 1];
     else if (args[i] == "--ride") ride = true;
     else if (args[i] == "--flatten") flatten = true;
+    else if (args[i] == "--seal-type" && i + 1 < args.Length)
+        sealType = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
     else if (args[i] == "--wm-font-size" && i + 1 < args.Length)
         wmFontSize = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
     else if (args[i] == "--wm-interval-x" && i + 1 < args.Length)
@@ -61,7 +64,7 @@ Console.WriteLine($"seal     : {sealPath} 存在={File.Exists(sealPath)}");
 if (!File.Exists(bodyFontPath) || !File.Exists(titleFontPath) || !File.Exists(sealPath))
     return 2;
 
-if (ride) return RunRideDemo(bodyFontPath, sealPath, outDir, sealAlpha, flatten);
+if (ride) return RunRideDemo(bodyFontPath, sealPath, outDir, sealAlpha, flatten, sealType);
 
 const string BodyFont = "发票仿宋";
 const string TitleFont = "发票标题";
@@ -99,7 +102,7 @@ try
 
     // 3) 用真实印章图片签章
     var (priv, cert) = NewSm2Cert();
-    var seal = BuildSealFromImage(sealPath, cert, priv, outDir, sealAlpha, flatten);
+    var seal = BuildSealFromImage(sealPath, cert, priv, outDir, sealAlpha, flatten, sealType);
 
     string sealedOfd = Path.Combine(outDir, "invoice-sealed.ofd");
     using (var reader = new OFDReader(watermarked))
@@ -215,7 +218,7 @@ static byte[] PrepareSealPng(string imagePath, string outDir, double alphaScale,
     return bytes;
 }
 
-static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, ECPrivateKeyParameters priv, string outDir, double alphaScale, bool flatten)
+static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, ECPrivateKeyParameters priv, string outDir, double alphaScale, bool flatten, int sealType)
 {
     // 重新编码为「不透明」PNG：部分阅读器对带 alpha 通道的印章图解码失败，
     // 导致印章既不显示在页面上，也不显示在印章属性中。
@@ -233,7 +236,7 @@ static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, EC
     double height = sealMm;
 
     var property = new V4.SES_ESPropertyInfo()
-        .SetType(new DerInteger(1))
+        .SetType(new DerInteger(sealType))
         .SetName(new DerUtf8String("演示合同专用章"))
         .SetCertListType(V4.SES_ESPropertyInfo.CertListType)
         .SetCertList(new V4.SES_CertList(new V4.CertInfoList().Add(new DerOctetString(cert.GetEncoded()))))
@@ -257,7 +260,7 @@ static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, EC
         new DerBitString(sig));
 }
 
-static int RunRideDemo(string bodyFontPath, string sealPath, string outDir, double sealAlpha, bool flatten)
+static int RunRideDemo(string bodyFontPath, string sealPath, string outDir, double sealAlpha, bool flatten, int sealType)
 {
     try
     {
@@ -272,7 +275,7 @@ static int RunRideDemo(string bodyFontPath, string sealPath, string outDir, doub
         }
 
         var (priv, cert) = NewSm2Cert(82);
-        var seal = BuildSealFromImage(sealPath, cert, priv, outDir, sealAlpha, flatten);
+        var seal = BuildSealFromImage(sealPath, cert, priv, outDir, sealAlpha, flatten, sealType);
 
         string sealedOfd = Path.Combine(outDir, "ride-sealed.ofd");
         using (var reader = new OFDReader(plain))

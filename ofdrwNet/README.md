@@ -190,7 +190,12 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 
 可选参数：`--seal <图片>`、`--font-dir <目录>`、`--out <目录>`、`--seal-alpha <0~1>`（按比例调淡印章 alpha）、
 `--flatten`（铺白底输出 RGB）、`--wm-font-size <mm>`、`--wm-interval-x/y <mm>`、
-`--ride`（3 页合同骑缝章）。默认：印章 alpha 0.70、水印 4.5mm、间距 62×40mm（45 个平铺点/页）。
+`--seal-type <n>`（印章类型，默认 4）、`--ride`（3 页合同骑缝章）。
+默认：印章 alpha 0.70、水印 4.5mm、间距 62×40mm（45 个平铺点/页）。
+
+> **印章类型（SES_ESPropertyInfo.type）**：仅声明用途，不参与签名与验签。
+> GM/T 0031 系列中 1=单位印章、2=个人印章；3/4 属行业/厂商扩展
+> （实测：ofdrw 官方样本用 3，其测试章「合同专用章」用 4）。选错只影响阅读器「印章属性」里的展示。
 
 > OFD 签章本身**没有**透明度字段（`StampAnnot`/`Seal.esl` 均无 alpha 属性），
 > 要控制浓淡只能预先把印章 PNG 的 alpha 通道调低；`--seal-alpha 0.85` 是较稳妥的默认值。
