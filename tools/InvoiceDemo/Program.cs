@@ -81,7 +81,7 @@ try
 
     // 3) 用真实印章图片签章
     var (priv, cert) = NewSm2Cert();
-    var seal = BuildSealFromImage(sealPath, cert, priv);
+    var seal = BuildSealFromImage(sealPath, cert, priv, outDir);
 
     string sealedOfd = Path.Combine(outDir, "invoice-sealed.ofd");
     using (var reader = new OFDReader(watermarked))
@@ -89,7 +89,7 @@ try
     {
         // 签章外观位置：盖在「合计 / 价税合计」区域（页面坐标 mm，左上角）
         signer.SetSignContainer(new SESV4Container(priv, seal, cert))
-            .AddApPos(new NormalStampPos(1, 105, 116, 34, 34))
+            .AddApPos(new NormalStampPos(1, 103, 114, 40, 40))
             .ExeSign();
     }
     Console.WriteLine($"3) 签章: {sealedOfd} ({new FileInfo(sealedOfd).Length / 1024} KB)");
@@ -136,19 +136,45 @@ static (ECPrivateKeyParameters, BcX509Certificate) NewSm2Cert(long serial = 81)
     return ((ECPrivateKeyParameters)kp.Private, cert);
 }
 
-static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, ECPrivateKeyParameters priv)
+static byte[] PrepareOpaquePng(string imagePath, string outDir)
 {
-    byte[] png = File.ReadAllBytes(imagePath);
+    using var src = SKBitmap.Decode(imagePath)
+        ?? throw new InvalidOperationException("无法解码印章图片: " + imagePath);
+
+    // 输出 RGB（无 alpha）：先铺白底再绘制原图，避免带透明通道的 PNG 解码失败
+    var info = new SKImageInfo(src.Width, src.Height, SKColorType.Rgb888x, SKAlphaType.Opaque);
+    using var opaque = new SKBitmap(info);
+    using (var canvas = new SKCanvas(opaque))
+    {
+        canvas.Clear(SKColors.White);
+        canvas.DrawBitmap(src, 0, 0);
+    }
+
+    using var image = SKImage.FromBitmap(opaque);
+    using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+    byte[] bytes = data.ToArray();
+
+    string saved = Path.Combine(outDir, "seal-opaque.png");
+    File.WriteAllBytes(saved, bytes);
+    Console.WriteLine($"   印章图已重编码: {saved} ({bytes.Length / 1024} KB, {src.Width}x{src.Height}, 无 alpha)");
+
+    return bytes;
+}
+
+static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, ECPrivateKeyParameters priv, string outDir)
+{
+    // 重新编码为「不透明」PNG：部分阅读器对带 alpha 通道的印章图解码失败，
+    // 导致印章既不显示在页面上，也不显示在印章属性中。
+    byte[] png = PrepareOpaquePng(imagePath, outDir);
     int pxW, pxH;
     using (var bitmap = SKBitmap.Decode(png))
     {
-        pxW = bitmap?.Width ?? 300;
-        pxH = bitmap?.Height ?? 300;
+        pxW = bitmap?.Width ?? 400;
+        pxH = bitmap?.Height ?? 400;
     }
 
-    // 图片声明尺寸必须与盖章框（StampAnnot.Boundary）一致，否则阅读器可能不绘制；
-    // 常规合同章约 34mm，按原始宽高比折算
-    const double sealMm = 34d;
+    // 图片声明尺寸（毫米）必须与盖章框 Boundary 一致
+    const double sealMm = 40d;
     double ratio = pxH == 0 ? 1d : (double)pxW / pxH;
     double width = Math.Round(ratio >= 1 ? sealMm : sealMm * ratio, 0);
     double height = Math.Round(ratio >= 1 ? sealMm / ratio : sealMm, 0);
