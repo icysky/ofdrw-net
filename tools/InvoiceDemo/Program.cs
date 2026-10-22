@@ -65,8 +65,10 @@ for (int i = 0; i < args.Length - 1; i++)
 outDir = Path.GetFullPath(outDir);
 Directory.CreateDirectory(outDir);
 
-string bodyFontPath = bodyFontOverride ?? Path.Combine(fontDir, "仿宋_GB2312.ttf");
-string titleFontPath = titleFontOverride ?? Path.Combine(fontDir, "方正小标宋简体.ttf");
+// 优先使用随包内置仿宋（跨平台不依赖系统字体）；缺失时回退到本机字体目录
+string? builtinFont = Ofd.Font.BuiltinFonts.FangSongPath;
+string bodyFontPath = bodyFontOverride ?? builtinFont ?? Path.Combine(fontDir, "仿宋_GB2312.ttf");
+string titleFontPath = titleFontOverride ?? builtinFont ?? Path.Combine(fontDir, "仿宋_GB2312.ttf");
 
 Console.WriteLine($"font dir : {fontDir}");
 Console.WriteLine($"body font: {Path.GetFileName(bodyFontPath)} 存在={File.Exists(bodyFontPath)}");

@@ -6,4 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Ofd.Core\Ofd.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- 内置仿宋字体（跨平台生成不依赖系统字体） -->
+    <Content Include="Assets\FangSong\*.ttf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

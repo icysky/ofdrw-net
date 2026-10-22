@@ -173,7 +173,7 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 - 印章图：`--seal`（默认 `...\印章\stamp.png`）
 
 产物（`out\invoice\`）：
-- `invoice-plain.ofd`：排版结果（仿宋正文 + 方正小标宋标题，字体随文嵌入）
+- `invoice-plain.ofd`：排版结果（内置仿宋，字体随文嵌入）
 - `invoice-watermark.ofd`：45° 全屏双行水印
 - `invoice-sealed.ofd`：SES V4 电子签章（印章图片来自本机）
 - `invoice-ofda.ofd`：转换为 OFD-A（签章被移除）
@@ -188,16 +188,29 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 3. 印章图片能被阅读器解码：**PNG 带 alpha 可用**（实测数科正常显示），
    若目标阅读器不认 alpha，再用 `--flatten` 转成不透明 RGB 兜底
 
-### 字体策略（默认使用系统字体）
+### 字体策略（默认内置仿宋）
 
-**默认字体**：`Font.GetDefault()` 返回**系统宋体**（`FontName.SimSun`），不嵌入字体文件，
-与 Java 版行为一致。发票演示默认使用 `仿宋_GB2312.ttf` + `方正小标宋简体.ttf`（整包嵌入）。
+**默认字体**：`Font.GetDefault()` 返回随包内置的 **仿宋**（`src/Ofd.Font/Assets/FangSong/FangSong_GB2312.ttf`，
+构建时复制到输出 `Assets/FangSong`），排版时自动内嵌：
+
+```csharp
+var font = Ofd.Font.BuiltinFonts.FangSong();     // 缓存单例；缺失返回 null
+string? path = Ofd.Font.BuiltinFonts.FangSongPath;
+```
+
+- **跨平台确定性**：Linux 容器通常没装中文字体，内置仿宋可保证生成结果一致（不依赖 `fc-list`）
+- **体积**：字体 3.8 MB，压缩后单份发票 `invoice-plain.ofd` ≈ **2.4 MB**（同一字体只嵌入一次）
+- **回退**：内置文件缺失时回退系统宋体
+- **生僻字预案**：仿宋覆盖 GB2312（6763 汉字），`¥ ㎡ ℉ 𠮷 龘 犇 垚` 等不在其中；
+  遇到时换覆盖更全的**完整**字体（如 Noto Sans SC 完整包），**不要用子集**（见下表）
 
 ```powershell
-# 指定任意字体文件（会被整包嵌入产物）
+# 指定任意字体文件（会整包嵌入产物）
 dotnet run --project tools\InvoiceDemo -c Release -- `
-  --body-font "E:\...\仿宋_GB2312.ttf" --title-font "E:\...\方正小标宋简体.ttf"
+  --body-font "E:\...\某字体.ttf" --title-font "E:\...\某字体.ttf"
 ```
+
+> 字体版权归原厂商所有，随包分发（尤其对外发布 NuGet）前请确认已获授权。
 
 **为什么不用 Noto / 不做字体子集化**（实测记录，避免重复踩坑）：
 
@@ -207,7 +220,7 @@ dotnet run --project tools\InvoiceDemo -c Release -- `
 | Noto GBK 子集 | 8.6 MB/份 | ❌ 字符叠加 |
 | Noto GB2312 子集 | 2.8 MB/份 | ❌ 字符叠加 |
 | Noto 子集（`--retain-gids`） | 8.5 MB/份 | ❌ 字符叠加 |
-| 仿宋 + 方正（整包） | 4.2 MB/份 | ✅ 正常 |
+| 仿宋（内置，整包） | 2.4 MB/份 | ✅ 正常 |
 
 排查结论：生成物除了字体文件之外**逐字节一致**（TextObject 数量、X/Y、`DeltaX`、水印 `CTM`/`Alpha` 全同），
 子集字体也不缺字、`unitsPerEm`/`hhea`/`OS/2` 与原版一致；差异只在字体文件被阅读器解析的方式上。
@@ -326,7 +339,7 @@ java -cp "<cp>;tools\javaprobe\classes" Probe validate tools\javaprobe\out\cs-se
 |---|---|
 | **JBIG2 解码** | SkiaSharp 不内置 JBIG2 解码器，`ImageUtils.ReadJb2` 抛 `NotSupportedException` |
 | **SES 电子签章深度解析** | `DLOFDReader`（旧版、已标注过时）不解析 STAMP 结构，签章注释返回空列表 |
-| **字体度量** | 与 Java 一致依赖运行环境字体；需要确定性排版时显式传入字体文件 |
+| **字体度量** | 默认内置仿宋，跨平台一致；换字体时需自行保证目标环境有同一字体文件 |
 | **字体子集化** | 数科等阅读器对 Noto 子集字体渲染异常（字符叠加），已回退为系统字体/完整字体；`tools/fonts/make_subsets.py` 仅供实验 |
 | **归并文档的 DocType** | `OFDMerger` 产出为新建文档（`DocType=OFD`），需再转换一次才符合 OFD-A |
 | **示例印章的自签名** | ofdrw 测试资源 `SESealData.DER`（证书 2018~2019、名称「测试单位名称 合同专用章」）**印章自签名无效**，数科版式会提示「签章无效」；该印章仅用于结构对拍。C# 侧 `SignProbe`/`SignTests` 自建印章自签名有效（证书为自签，阅读器可能提示「证书不受信」） |
