@@ -244,6 +244,74 @@ public class LayoutArchiveGoldenTests : IDisposable
         Assert.Equal(Lines(expected), Lines(Signature(path)));
     }
 
+    /// <summary>注释产物签名：注释相关条目 + 逐注释的类型/可见性/只读/边界。</summary>
+    private static string AnnotationSignature(string ofd)
+    {
+        var sb = new StringBuilder();
+
+        using (var zip = ZipFile.OpenRead(ofd))
+        {
+            foreach (var name in zip.Entries.Select(e => e.FullName)
+                         .Where(n => n.Contains("Annot"))
+                         .OrderBy(n => n, StringComparer.Ordinal))
+            {
+                sb.Append("entry=").Append(name).Append('\n');
+            }
+        }
+
+        using var reader = new OFDReader(ofd);
+        foreach (var entity in reader.GetAnnotationEntities())
+        {
+            var annots = entity.GetAnnots();
+            sb.Append("page=").Append(entity.GetPageId())
+                .Append(" annots=").Append(annots.Count).Append('\n');
+
+            foreach (var annot in annots)
+            {
+                sb.Append("annot type=").Append(annot.GetType())
+                    .Append(" visible=").Append(annot.GetVisible() ? "true" : "false")
+                    .Append(" readonly=").Append(annot.GetReadOnly() == true ? "true" : "false")
+                    .Append(" bnd=").Append(Box(annot.GetAppearance()?.GetBoundary()))
+                    .Append('\n');
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    [Fact]
+    public void Annotation_matches_java_baseline()
+    {
+        // 1) 基础文本文档
+        string baseDoc = Path.Combine(_root, "annot-base.ofd");
+        using (var doc = new OFDDoc(baseDoc)) doc.Add(new Paragraph("annot", 5));
+
+        // 2) 修改模式写入注释（与 Java 探针同参数）
+        string withAnnot = Path.Combine(_root, "annot-out.ofd");
+        using (var reader = new OFDReader(baseDoc))
+        using (var doc = new OFDDoc(reader, withAnnot))
+        {
+            var annot = new Ofd.Layout.Edit.Annotation(
+                    new Ofd.Core.BasicType.ST_Box(10, 10, 20, 20),
+                    Ofd.Core.Annotation.PageAnnot.AnnotType.Path,
+                    new Ofd.Layout.Element.Canvas.Line(20, 20).SetBeginPoint(0, 0).SetEndPoint(10, 10))
+                .SetCreator("probe");
+
+            doc.AddAnnotation(1, annot);
+        }
+
+        string baselinePath = Path.Combine(AppContext.BaseDirectory, "TestData", "java-annotation-golden.txt");
+        Assert.True(File.Exists(baselinePath), "缺少 Java 注释基线: " + baselinePath);
+
+        string expected = string.Join("\n",
+            File.ReadAllLines(baselinePath, Encoding.UTF8)
+                .Where(l => !l.StartsWith('#'))
+                .Select(l => l.TrimEnd())
+                .Where(l => l.Length > 0));
+
+        Assert.Equal(Lines(expected), Lines(AnnotationSignature(withAnnot)));
+    }
+
     [Fact]
     public void Layout_output_matches_structural_golden()
     {

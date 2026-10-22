@@ -1,0 +1,8 @@
+# 由 tools/javaprobe/Probe.java 在 Java 侧生成（JDK21 + ofdrw 2.x）
+# 场景：文本页文档 → 修改模式 addAnnotation(1, Annotation(boundary=10,10,20,20, type=Path, creator=probe))
+entry=Doc_0/Annots/
+entry=Doc_0/Annots/Annotations.xml
+entry=Doc_0/Annots/Page_0/
+entry=Doc_0/Annots/Page_0/Annot_0.xml
+page=1 annots=1
+annot type=Path visible=true readonly=true bnd=10,10,20,20

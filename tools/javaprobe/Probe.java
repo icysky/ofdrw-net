@@ -7,6 +7,8 @@ import org.ofdrw.core.basicStructure.pageObj.layer.block.TextObject;
 import org.ofdrw.core.basicType.ST_Box;
 import org.ofdrw.font.FontName;
 import org.ofdrw.layout.OFDDoc;
+import org.ofdrw.layout.edit.Annotation;
+import org.ofdrw.core.annotation.pageannot.AnnotType;
 import org.ofdrw.layout.element.Paragraph;
 import org.ofdrw.layout.element.Span;
 import org.ofdrw.reader.OFDReader;
@@ -33,6 +35,25 @@ public class Probe {
 
         try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(report, StandardCharsets.UTF_8))) {
             w.print(signature(layoutOfd));
+
+            // 场景 3：注释（修改模式写入）→ 注释结构签名
+            Path annotOfd = outDir.resolve("java-annot.ofd");
+            buildAnnotationDocument(layoutOfd, annotOfd);
+            w.println();
+            w.print(annotationSignature(annotOfd));
+
+            // 场景 2：含图像（DocumentRes 存在）→ 归档转换 + 包条目
+            Path imgOfd = outDir.resolve("java-image.ofd");
+            buildImageDocument(imgOfd, outDir);
+            Path imgArchived = outDir.resolve("java-image-archived.ofd");
+            w.println();
+            w.println("### archive-image");
+            try {
+                new OFDArchiveConverter().convert(imgOfd, imgArchived);
+                w.print(archiveSignature(imgArchived));
+            } catch (Exception e) {
+                w.print("FAILED " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            }
 
             Path archived = outDir.resolve("java-archived.ofd");
             try {
@@ -107,6 +128,66 @@ public class Probe {
             } else {
                 sb.append(prefix).append(".other ").append(block.getClass().getSimpleName()).append('\n');
             }
+        }
+    }
+
+    private static void buildAnnotationDocument(Path src, Path out) throws Exception {
+        try (OFDReader reader = new OFDReader(src); OFDDoc doc = new OFDDoc(reader, out)) {
+            Annotation annot = new Annotation(new ST_Box(10, 10, 20, 20),
+                    AnnotType.Path,
+                    ctx -> {
+                        ctx.setLineWidth(0.5);
+                        ctx.beginPath();
+                        ctx.moveTo(0, 0);
+                        ctx.lineTo(10, 10);
+                        ctx.stroke();
+                    });
+            annot.setCreator("probe");
+            doc.addAnnotation(1, annot);
+        }
+    }
+
+    private static String annotationSignature(Path ofd) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        List<String> names = new ArrayList<>();
+        try (ZipFile zip = new ZipFile(ofd.toFile(), StandardCharsets.UTF_8)) {
+            Enumeration<? extends ZipEntry> e = zip.entries();
+            while (e.hasMoreElements()) {
+                String n = e.nextElement().getName();
+                if (n.contains("Annot")) names.add(n);
+            }
+        }
+        Collections.sort(names);
+        for (String n : names) sb.append("entry=").append(n).append('\n');
+
+        try (OFDReader reader = new OFDReader(ofd)) {
+            for (org.ofdrw.reader.model.AnnotionEntity entity : reader.getAnnotationEntities()) {
+                sb.append("page=").append(entity.getPageId())
+                        .append(" annots=").append(entity.getAnnots().size()).append('\n');
+                for (org.ofdrw.core.annotation.pageannot.Annot a : entity.getAnnots()) {
+                    sb.append("annot type=").append(a.getType())
+                            .append(" visible=").append(a.getVisible())
+                            .append(" readonly=").append(a.getReadOnly())
+                            .append(" bnd=").append(box(a.getAppearance() == null ? null : a.getAppearance().getBoundary())).append('\n');
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    private static void buildImageDocument(Path out, Path workDir) throws Exception {
+        java.awt.image.BufferedImage bi = new java.awt.image.BufferedImage(8, 8, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = bi.createGraphics();
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, 8, 8);
+        g.setColor(java.awt.Color.RED);
+        g.fillRect(0, 0, 4, 4);
+        g.dispose();
+        Path png = workDir.resolve("probe.png");
+        javax.imageio.ImageIO.write(bi, "PNG", png.toFile());
+
+        try (OFDDoc doc = new OFDDoc(out)) {
+            doc.add(new org.ofdrw.layout.element.Img(20, 20, png));
         }
     }
 
