@@ -173,11 +173,10 @@ static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, EC
         pxH = bitmap?.Height ?? 400;
     }
 
-    // 图片声明尺寸（毫米）必须与盖章框 Boundary 一致
+    // 物理印章固定 40×40mm（与盖章框 Boundary 一致），不随图片像素比例变化
     const double sealMm = 40d;
-    double ratio = pxH == 0 ? 1d : (double)pxW / pxH;
-    double width = Math.Round(ratio >= 1 ? sealMm : sealMm * ratio, 0);
-    double height = Math.Round(ratio >= 1 ? sealMm / ratio : sealMm, 0);
+    double width = sealMm;
+    double height = sealMm;
 
     var property = new V4.SES_ESPropertyInfo()
         .SetType(new DerInteger(1))
