@@ -46,3 +46,6 @@ tools/javaprobe/out/
 
 tools/*/bin/
 tools/*/obj/
+
+tools/Stress/bin/
+tools/Stress/obj/

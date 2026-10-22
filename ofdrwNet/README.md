@@ -3,7 +3,7 @@
 [ofdrw](https://github.com/ofdrw/ofdrw)（Java）的 **.NET 10** 移植：OFD 文件的读取、编辑、排版生成、数字签名、加密、OFD-A 归档转换与文档合并。
 
 - **类级 1:1 移植**：Java 侧 454 个类全部对应实现（`pkg` 中 3 个 DOM 工具类按等价能力合并）
-- **测试**：435 个测试，全绿（单元 + 端到端 + 结构签名 golden + Java 对拍）
+- **测试**：441 个测试，全绿（单元 + 端到端 + 结构签名 golden + Java 对拍）
 - **无 Java 运行时依赖**：加解密、签名、字体度量、图像处理均使用 .NET 生态（BouncyCastle / SkiaSharp）
 
 ## 模块
@@ -131,6 +131,36 @@ dotnet test -c Release --no-build --filter "FullyQualifiedName~Ofd.Tests.Archive
 $env:OFDNET_UPDATE_GOLDEN="1"
 dotnet test -c Release --no-build --filter "FullyQualifiedName~LayoutArchiveGoldenTests"
 ```
+
+### 一键 CI（推荐）
+
+```powershell
+pwsh tools\ci.ps1              # 单进程构建 + 5 批测试 + 1.5GB 内存看门狗
+pwsh tools\ci.ps1 -SkipBuild   # 已构建过，只跑分批测试
+```
+
+> 测试集含 SkiaSharp 图像/字体用例，历史上并行跑全量曾导致系统内存耗尽。
+> `tools/ci.ps1` 把「单进程构建 + 分批 + 看门狗杀进程」固化下来，避免复现事故。
+
+### 压力测试
+
+```powershell
+dotnet run --project tools\Stress -c Release -- 500 --convert
+```
+
+实测（含每 3 页一张图片 + OFD-A 转换）：
+
+| 页数 | 峰值内存 | 打包耗时 | 转换结果 |
+|---:|---:|---:|---|
+| 120 | 82 MB | 295 ms | 120 页，OFD-A |
+| 500 | 91 MB | 704 ms | 500 页，OFD-A |
+
+内存基本不随页数增长（排版阶段恒定约 31 MB）。
+
+### 真实样本转换
+
+`TestData/real-*.ofd` 来自 ofdrw 测试资源（`helloworld`/`namespace_no_std`/`signedFile`/`allprotected`），
+`RealSampleConversionTests` 验证：转换后页数不变、`DocType=OFD-A`、签名类违规消失、文档可正常读取。
 
 ## 与 Java 版本的对拍
 
