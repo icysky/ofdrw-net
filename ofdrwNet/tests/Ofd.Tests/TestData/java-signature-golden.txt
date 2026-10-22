@@ -1,5 +1,4 @@
-# 由 tools/javaprobe/Probe.java 在 Java 侧生成（JDK21 + ofdrw 2.x，SM2 自签证书，GBT35275DSContainer）
-# 场景：文本页文档 → OFDSigner(exeSign) → 导出签名包结构与摘要
+# 由 tools/javaprobe/run.ps1 生成（Java 侧 ofdrw + JDK）：签名包结构摘要
 entry=Doc_0/Signs/Sign_0/Signature.xml
 entry=Doc_0/Signs/Sign_0/SignedValue.dat
 entry=Doc_0/Signs/Signatures.xml

@@ -1,5 +1,4 @@
-# 由 tools/javaprobe/Probe.java 在 Java 侧（ofdrw 2.x + JDK 21 + Times New Roman 映射表）生成
-# 场景：Paragraph(80) + Span("Golden测试", 5mm, Times) / Paragraph(60) + Span("second line", 4mm, Times)
+# 由 tools/javaprobe/run.ps1 生成（Java 侧 ofdrw + JDK）：排版结构签名
 pages=1
 docType=OFD
 page1.layers=1

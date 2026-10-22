@@ -1,5 +1,4 @@
-# 由 tools/javaprobe/Probe.java 在 Java 侧生成（JDK21 + ofdrw 2.x）
-# 场景：文本页文档 → addWatermark(Watermark(A4).value=CONF, alpha=0.2, angle=30, intervalX/Y=40)
+# 由 tools/javaprobe/run.ps1 生成（Java 侧 ofdrw + JDK）：水印产物签名
 entry=Doc_0/Annots/
 entry=Doc_0/Annots/Annotations.xml
 entry=Doc_0/Annots/Page_0/

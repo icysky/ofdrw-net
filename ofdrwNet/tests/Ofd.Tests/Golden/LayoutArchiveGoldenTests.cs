@@ -354,6 +354,64 @@ public class LayoutArchiveGoldenTests : IDisposable
         return sb.ToString();
     }
 
+    /// <summary>加密包结构摘要（条目名 + Encryptions.xml 关键字段）。</summary>
+    private static string EncryptionSummary(string ofd)
+    {
+        var entries = new Dictionary<string, string>(StringComparer.Ordinal);
+        using (var zip = ZipFile.OpenRead(ofd))
+        {
+            foreach (var e in zip.Entries)
+            {
+                if (string.IsNullOrEmpty(e.Name)) continue;
+
+                using var stream = e.Open();
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                entries[e.FullName] = reader.ReadToEnd();
+            }
+        }
+
+        var sb = new StringBuilder();
+        foreach (var name in entries.Keys.OrderBy(n => n, StringComparer.Ordinal))
+            sb.Append("entry=").Append(name).Append('\n');
+
+        string enc = entries.TryGetValue("Encryptions.xml", out var xml) ? xml : "";
+
+        sb.Append("encryptInfos=").Append(Count(enc, "<ofd:EncryptInfo "))
+            .Append(" scope=").Append(First(enc, "EncryptScope>([^<]+)<"))
+            .Append(" provider=").Append(First(enc, "Provider [^>]*Name=\"([^\"]+)\""))
+            .Append(" company=").Append(First(enc, "Provider [^>]*Company=\"([^\"]+)\""))
+            .Append(" seed=").Append(First(enc, "DecryptSeedLoc>([^<]+)<"))
+            .Append(" map=").Append(First(enc, "EntriesMapLoc>([^<]+)<"))
+            .Append('\n');
+
+        return sb.ToString();
+    }
+
+    [Fact]
+    public void Encryption_matches_java_baseline()
+    {
+        string plain = Path.Combine(_root, "enc-src.ofd");
+        using (var doc = new OFDDoc(plain)) doc.Add(new Paragraph("enc", 5));
+
+        string encrypted = Path.Combine(_root, "enc-out.ofd");
+        using (var encryptor = new Ofd.Crypto.OFDEncryptor(plain, encrypted))
+        {
+            encryptor.AddUser(new Ofd.Crypto.Encryptor.UserPasswordEncryptor("张三", "12345678"));
+            encryptor.Encrypt();
+        }
+
+        string baselinePath = Path.Combine(AppContext.BaseDirectory, "TestData", "java-encryption-golden.txt");
+        Assert.True(File.Exists(baselinePath), "缺少 Java 加密基线: " + baselinePath);
+
+        string expected = string.Join("\n",
+            File.ReadAllLines(baselinePath, Encoding.UTF8)
+                .Where(l => !l.StartsWith('#'))
+                .Select(l => l.TrimEnd())
+                .Where(l => l.Length > 0));
+
+        Assert.Equal(Lines(expected), Lines(EncryptionSummary(encrypted)));
+    }
+
     [Fact]
     public void Signature_matches_java_baseline()
     {

@@ -36,6 +36,13 @@ public class Probe {
         try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(report, StandardCharsets.UTF_8))) {
             w.print(signature(layoutOfd));
 
+            // 场景 6：加密（口令）→ 加密包结构摘要
+            Path encOfd = outDir.resolve("java-encrypted.ofd");
+            buildEncryptedDocument(layoutOfd, encOfd);
+            w.println();
+            w.println("### encryption");
+            w.print(encryptionSummary(encOfd));
+
             // 场景 5：数字签名（GB/T 35275 容器）→ 签名结构摘要
             Path signedOfd = outDir.resolve("java-signed.ofd");
             buildSignedDocument(layoutOfd, signedOfd);
@@ -54,6 +61,7 @@ public class Probe {
             Path annotOfd = outDir.resolve("java-annot.ofd");
             buildAnnotationDocument(layoutOfd, annotOfd);
             w.println();
+            w.println("### annotation");
             w.print(annotationSignature(annotOfd));
 
             // 场景 2：含图像（DocumentRes 存在）→ 归档转换 + 包条目
@@ -143,6 +151,42 @@ public class Probe {
                 sb.append(prefix).append(".other ").append(block.getClass().getSimpleName()).append('\n');
             }
         }
+    }
+
+    private static void buildEncryptedDocument(Path src, Path out) throws Exception {
+        try (org.ofdrw.crypto.OFDEncryptor encryptor = new org.ofdrw.crypto.OFDEncryptor(src, out)) {
+            encryptor.addUser(new org.ofdrw.crypto.enryptor.UserPasswordEncryptor("张三", "12345678"));
+            encryptor.encrypt();
+        }
+    }
+
+    private static String encryptionSummary(Path ofd) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        java.util.Map<String, byte[]> entries = new java.util.LinkedHashMap<>();
+        try (ZipFile zip = new ZipFile(ofd.toFile(), StandardCharsets.UTF_8)) {
+            Enumeration<? extends ZipEntry> e = zip.entries();
+            while (e.hasMoreElements()) {
+                ZipEntry ze = e.nextElement();
+                if (ze.isDirectory()) continue;
+                try (java.io.InputStream in = zip.getInputStream(ze)) {
+                    entries.put(ze.getName(), in.readAllBytes());
+                }
+            }
+        }
+        List<String> names = new ArrayList<>(entries.keySet());
+        Collections.sort(names);
+        for (String n : names) sb.append("entry=").append(n).append('\n');
+
+        String enc = new String(entries.getOrDefault("Encryptions.xml", new byte[0]), StandardCharsets.UTF_8);
+        sb.append("encryptInfos=").append(count(enc, "<ofd:EncryptInfo "))
+                .append(" scope=").append(firstMatch(enc, "EncryptScope>([^<]+)<"))
+                .append(" provider=").append(firstMatch(enc, "Provider [^>]*Name=\"([^\"]+)\""))
+                .append(" company=").append(firstMatch(enc, "Provider [^>]*Company=\"([^\"]+)\""))
+                .append(" seed=").append(firstMatch(enc, "DecryptSeedLoc>([^<]+)<"))
+                .append(" map=").append(firstMatch(enc, "EntriesMapLoc>([^<]+)<"))
+                .append('\n');
+
+        return sb.toString();
     }
 
     private static void buildSignedDocument(Path src, Path out) throws Exception {
