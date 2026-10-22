@@ -8,6 +8,7 @@ using Ofd.Layout.Element;
 using Ofd.Layout.Element.Canvas;
 using Ofd.Reader;
 using Ofd.Sign;
+using Ofd.Sign.StampPos;
 using Ofd.Sign.SignContainer;
 using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.GM;
@@ -86,7 +87,10 @@ try
     using (var reader = new OFDReader(watermarked))
     using (var signer = new OFDSigner(reader, sealedOfd))
     {
-        signer.SetSignContainer(new SESV4Container(priv, seal, cert)).ExeSign();
+        // 签章外观位置：盖在「合计 / 价税合计」区域（页面坐标 mm，左上角）
+        signer.SetSignContainer(new SESV4Container(priv, seal, cert))
+            .AddApPos(new NormalStampPos(1, 105, 116, 34, 34))
+            .ExeSign();
     }
     Console.WriteLine($"3) 签章: {sealedOfd} ({new FileInfo(sealedOfd).Length / 1024} KB)");
 
@@ -142,9 +146,12 @@ static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, EC
         pxH = bitmap?.Height ?? 300;
     }
 
-    // 图片像素按 0.1mm/px 折算（约 300px → 30mm），保证印章显示尺寸合理
-    double width = Math.Round(pxW * 0.1, 1);
-    double height = Math.Round(pxH * 0.1, 1);
+    // 图片声明尺寸必须与盖章框（StampAnnot.Boundary）一致，否则阅读器可能不绘制；
+    // 常规合同章约 34mm，按原始宽高比折算
+    const double sealMm = 34d;
+    double ratio = pxH == 0 ? 1d : (double)pxW / pxH;
+    double width = Math.Round(ratio >= 1 ? sealMm : sealMm * ratio, 0);
+    double height = Math.Round(ratio >= 1 ? sealMm / ratio : sealMm, 0);
 
     var property = new V4.SES_ESPropertyInfo()
         .SetType(new DerInteger(1))

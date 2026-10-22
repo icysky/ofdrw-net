@@ -1,4 +1,4 @@
-using Ofd.Layout;
+﻿using Ofd.Layout;
 using Ofd.Layout.Element;
 using Ofd.Reader;
 using Ofd.Sign;
@@ -140,6 +140,18 @@ static void InspectSeal(string entryName, byte[] der)
     Console.WriteLine($"  当前有效 : {DateTime.UtcNow >= cert.NotBefore && DateTime.UtcNow <= cert.NotAfter}");
     Console.WriteLine($"  印章名称 : {sealInfo.GetProperty()?.GetName()?.GetString()}");
     Console.WriteLine($"  印章ID   : {sealInfo.GetEsID()?.GetString()}");
+
+    var pic = sealInfo.GetPicture();
+    if (pic != null)
+    {
+        Console.WriteLine($"  图片类型 : {pic.GetType()?.GetString()}  " +
+                          $"尺寸: {pic.GetWidth()?.Value} x {pic.GetHeight()?.Value} (mm)  " +
+                          $"数据: {pic.GetData()?.GetOctets().Length ?? 0} 字节");
+    }
+    else
+    {
+        Console.WriteLine("  图片     : 无");
+    }
 
     try
     {
