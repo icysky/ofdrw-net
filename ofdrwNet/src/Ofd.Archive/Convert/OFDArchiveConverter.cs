@@ -65,6 +65,10 @@ public class OFDArchiveConverter
             // 1) 解压到 src/
             ZipUtil.UnZipFiles(srcPath, srcDir + Path.DirectorySeparatorChar);
 
+            // 1.5) 加密包必须在此刻解密：包内没有 OFD.xml（被加密为 ofd.dat），
+            //      OFDReader 构造会直接失败，因此解密只能前置。
+            _encryptionHandler?.DecryptInPlace(srcDir);
+
             // 2) 按顺序执行处理器
             using (var reader = new OFDReader(srcDir, false))
             {

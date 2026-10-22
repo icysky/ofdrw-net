@@ -211,6 +211,46 @@ public class EndToEndTests : IDisposable
     }
 
     [Fact]
+    public void Encrypted_doc_converts_only_with_decryptor()
+    {
+        const string user = "张三";
+        const string password = "12345678";
+
+        // 1) 排版出包并加密
+        string plain = BuildPagedDoc("enc-plain.ofd", "加密内容");
+        string encrypted = Path.Combine(_root, "enc.ofd");
+
+        using (var encryptor = new Ofd.Crypto.OFDEncryptor(plain, encrypted))
+        {
+            encryptor.AddUser(new Ofd.Crypto.Encryptor.UserPasswordEncryptor(user, password));
+            encryptor.Encrypt();
+        }
+
+        // 2) 无解密器 → 转换必须硬中断
+        var noKey = new OFDArchiveConverter();
+        var ex = Assert.Throws<IOException>(() => noKey.Convert(encrypted, Path.Combine(_root, "enc-no-key.ofd")));
+        Assert.Contains("未配置解密器", ex.Message);
+
+        // 3) 配置解密器 → 正常转换
+        string converted = Path.Combine(_root, "enc-converted.ofd");
+        new OFDArchiveConverter()
+            .AddDecryptor(new Ofd.Crypto.Decryptor.UserPasswordDecryptor(user, password))
+            .Convert(encrypted, converted);
+
+        using (var reader = new OFDReader(converted))
+        {
+            Assert.Equal("OFD-A", reader.GetOFDDir().GetOfd().GetDocType());
+            Assert.Equal(1, reader.GetNumberOfPages());
+        }
+
+        Assert.Contains("加密内容", AllTexts(converted));
+
+        // 4) 转换产物可再次检查（无 DOC_TYPE 违规）
+        var violations = new OFDArchiveChecker().Check(converted);
+        Assert.DoesNotContain(violations, v => v.GetRuleName() == DocTypeRule.RULE_NAME);
+    }
+
+    [Fact]
     public void Full_chain_layout_sign_convert_merge()
     {
         // 1) 排版出包

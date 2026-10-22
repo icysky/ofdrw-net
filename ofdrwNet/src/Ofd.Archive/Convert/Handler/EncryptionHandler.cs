@@ -24,9 +24,18 @@ public class EncryptionHandler : IArchiveHandler
     /// <summary>是否已配置解密器。</summary>
     public bool HasDecryptor => _decryptors.Count > 0;
 
-    public void Handle(OFDReader reader, OFDDir ofdDir)
+    public void Handle(OFDReader reader, OFDDir ofdDir) => DecryptInPlace(reader.GetWorkDir());
+
+    /// <summary>
+    /// 在解压目录上就地解密。
+    /// <para>
+    /// 必须在创建 <see cref="OFDReader"/> **之前**调用：加密包内没有 <c>OFD.xml</c>
+    /// （被加密为 <c>ofd.dat</c> 等），Reader 构造会直接失败。
+    /// </para>
+    /// </summary>
+    /// <exception cref="IOException">已加密但未配置解密器，或解密失败</exception>
+    public void DecryptInPlace(string workDir)
     {
-        string workDir = reader.GetWorkDir();
         string encryptionsPath = Path.Combine(workDir, "Encryptions.xml");
 
         // 未加密，放行
@@ -38,7 +47,7 @@ public class EncryptionHandler : IArchiveHandler
             throw new IOException("文档已加密但未配置解密器，无法继续转换。请通过 EncryptionHandler.AddDecryptor() 提供解密密钥。");
         }
 
-        DecryptAndRestore(ofdDir, workDir);
+        DecryptAndRestore(new OFDDir(workDir), workDir);
     }
 
     /// <summary>打包 → 解密 → 解压回路。</summary>
