@@ -25,8 +25,40 @@ public static class BuiltinFonts
     /// <summary>仿宋字体族名（写入 OFD 的 FontName）。</summary>
     public const string FangSongFamily = "仿宋";
 
+    /// <summary>Noto Serif SC 所在子目录（相对输出目录）。</summary>
+    public const string SerifRelativeDir = "Assets/NotoSerif";
+
     private static Font? _fangSong;
+    private static readonly Dictionary<string, Font> SerifCache = new(StringComparer.Ordinal);
     private static readonly object Sync = new();
+
+    /// <summary>Noto Serif SC（Regular / Bold）文件路径；缺失返回 null。</summary>
+    public static string? NotoSerifPath(bool bold = false)
+    {
+        string file = bold ? "NotoSerifSC-Bold.ttf" : "NotoSerifSC-Regular.ttf";
+        string path = Path.Combine(AppContext.BaseDirectory, SerifRelativeDir, file);
+        return File.Exists(path) ? path : null;
+    }
+
+    /// <summary>
+    /// 加载 Noto Serif SC（缓存单例）；缺失返回 null。
+    /// <para>拉丁字符为比例字宽，适合「数字 + 字母」混排（如税号、编号）。</para>
+    /// </summary>
+    public static Font? NotoSerif(bool bold = false)
+    {
+        string key = bold ? "bold" : "regular";
+        lock (Sync)
+        {
+            if (SerifCache.TryGetValue(key, out var cached)) return cached;
+
+            string? path = NotoSerifPath(bold);
+            if (path == null) return null;
+
+            var font = Font.FromFile(bold ? "Noto Serif SC Bold" : "Noto Serif SC", path);
+            SerifCache[key] = font;
+            return font;
+        }
+    }
 
     /// <summary>仿宋字体文件绝对路径；文件缺失返回 null。</summary>
     public static string? FangSongPath

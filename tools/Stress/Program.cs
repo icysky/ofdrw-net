@@ -11,11 +11,13 @@ using SkiaSharp;
 
 int pages = 120;
 bool convert = false;
+string? fontPath = null;
 
-foreach (var arg in args)
+for (int ai = 0; ai < args.Length; ai++)
 {
-    if (arg == "--convert") convert = true;
-    else if (int.TryParse(arg, out int n)) pages = n;
+    if (args[ai] == "--convert") convert = true;
+    else if (args[ai] == "--font" && ai + 1 < args.Length) fontPath = args[++ai];
+    else if (int.TryParse(args[ai], out int n)) pages = n;
 }
 
 string root = Path.Combine(Path.GetTempPath(), "ofdnet_stress_" + Guid.NewGuid().ToString("N")[..8]);
@@ -42,6 +44,9 @@ try
     using (var fs = File.Create(png))
         data.SaveTo(fs);
 
+    Ofd.Font.Font? font = fontPath != null ? Ofd.Font.Font.FromFile("stress", fontPath) : null;
+    if (font != null) Console.WriteLine($"字体: {Path.GetFileName(fontPath)} ({new FileInfo(fontPath!).Length / 1024 / 1024} MB)");
+
     string ofd = Path.Combine(root, "stress.ofd");
     Sample("start");
 
@@ -52,7 +57,10 @@ try
         {
             // 每页一段固定高度文字（不可拆分 → 一页一段）
             // 固定高度 200mm 且不可拆分 → 一段独占一页（图片 40mm 可与本段同页）
-            doc.Add(new Paragraph($"第 {i} 页 压力测试内容", 5).SetHeight(200).SetIntegrity(true));
+            var paragraph = new Paragraph($"第 {i} 页 压力测试内容", 5);
+            if (font != null) paragraph.SetDefaultFont(font, true);
+            paragraph.SetHeight(200).SetIntegrity(true);
+            doc.Add(paragraph);
 
             // 每 3 页插入一张图片
             if (i % 3 == 0)

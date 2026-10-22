@@ -9,5 +9,7 @@
   <ItemGroup>
     <!-- 内置仿宋字体（跨平台生成不依赖系统字体） -->
     <Content Include="Assets\FangSong\*.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 备用字体：Noto Serif SC（拉丁比例字宽，适合数字+字母混排） -->
+    <Content Include="Assets\NotoSerif\*.ttf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

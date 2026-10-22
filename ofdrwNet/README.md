@@ -188,21 +188,43 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 3. 印章图片能被阅读器解码：**PNG 带 alpha 可用**（实测数科正常显示），
    若目标阅读器不认 alpha，再用 `--flatten` 转成不透明 RGB 兜底
 
-### 字体策略（默认内置仿宋）
+### 字体策略（内置仿宋 + 内置 Noto Serif SC 备用）
 
-**默认字体**：`Font.GetDefault()` 返回随包内置的 **仿宋**（`src/Ofd.Font/Assets/FangSong/FangSong_GB2312.ttf`，
+**库级默认字体**：`Font.GetDefault()` 返回随包内置的 **仿宋**（`src/Ofd.Font/Assets/FangSong/FangSong_GB2312.ttf`，
 构建时复制到输出 `Assets/FangSong`），排版时自动内嵌：
 
 ```csharp
-var font = Ofd.Font.BuiltinFonts.FangSong();     // 缓存单例；缺失返回 null
-string? path = Ofd.Font.BuiltinFonts.FangSongPath;
+var font = Ofd.Font.BuiltinFonts.FangSong();          // 缓存单例；缺失返回 null
+var serif = Ofd.Font.BuiltinFonts.NotoSerif();        // Noto Serif SC Regular
+var bold = Ofd.Font.BuiltinFonts.NotoSerif(bold: true);
 ```
 
-- **跨平台确定性**：Linux 容器通常没装中文字体，内置仿宋可保证生成结果一致（不依赖 `fc-list`）
-- **体积**：字体 3.8 MB，压缩后单份发票 `invoice-plain.ofd` ≈ **2.4 MB**（同一字体只嵌入一次）
-- **回退**：内置文件缺失时回退系统宋体
+| 字体 | 文件 | 体积 | 字形 | 适用 |
+|---|---|---:|---:|---|
+| 仿宋 | `Assets/FangSong/FangSong_GB2312.ttf` | 3.8 MB | 7,541 | 中文正文，体积小（默认） |
+| **Noto Serif SC** | `Assets/NotoSerif/NotoSerifSC-{Regular,Bold}.ttf` | 14.16 MB ×2 | 30,928 | **数字+字母混排**（税号、编号、金额），拉丁为比例字宽 |
+
+> Noto Serif SC 由 Windows 的 `NotoSerifSC-VF.ttf`（可变字体）固化出的静态实例（wght 400/700），
+> 避免阅读器对可变字体兼容性差；仅缺扩展 B 区 `𠮷`。
+
+**为什么发票演示默认用 Noto Serif SC**：仿宋的 ASCII 是等宽 0.5em 设计（`advance=2.000mm`@4mm），
+而 `M` 的墨迹宽达 1.922mm → 紧跟数字时只剩 0.26mm 间隙，视觉上「字母挤在数字后面」。
+Noto Serif SC 的拉丁为比例字宽（`M`=3.9mm、`1`=1.88mm），间隙分布均匀。
+
+**体积是固定成本，与文字量无关**（实测 4mm 字号、14MB 字体）：
+
+| 文档 | 页数 | 产物体积 |
+|---|---:|---:|
+| 1 页 | 1 | 8,371 KB |
+| 200 页 | 200 | 8,481 KB |
+
+→ 多 199 页仅增加 **110 KB**（约 0.55 KB/页）；字体文件每份文档只嵌入一次。
+同一字体被多个 `Font` 定义引用时也只嵌入一次（按文件去重）。
+
+- **跨平台确定性**：Linux 容器通常没装中文字体，内置字体保证生成结果一致（不依赖 `fc-list`）
+- **回退链**：Noto Serif SC → 内置仿宋 → 系统宋体
 - **生僻字预案**：仿宋覆盖 GB2312（6763 汉字），`¥ ㎡ ℉ 𠮷 龘 犇 垚` 等不在其中；
-  遇到时换覆盖更全的**完整**字体（如 Noto Sans SC 完整包），**不要用子集**（见下表）
+  遇到时换覆盖更全的**完整**字体（如 Noto Serif SC），**不要用子集**（见下表）
 
 ```powershell
 # 指定任意字体文件（会整包嵌入产物）
@@ -339,7 +361,8 @@ java -cp "<cp>;tools\javaprobe\classes" Probe validate tools\javaprobe\out\cs-se
 |---|---|
 | **JBIG2 解码** | SkiaSharp 不内置 JBIG2 解码器，`ImageUtils.ReadJb2` 抛 `NotSupportedException` |
 | **SES 电子签章深度解析** | `DLOFDReader`（旧版、已标注过时）不解析 STAMP 结构，签章注释返回空列表 |
-| **字体度量** | 默认内置仿宋，跨平台一致；换字体时需自行保证目标环境有同一字体文件 |
+| **字体度量** | 默认内置仿宋（发票演示用内置 Noto Serif SC）；均随包分发，跨平台一致 |
+| **仿宋的 ASCII 字宽** | 等宽 0.5em，字母（如 `M`）墨迹接近满格 → 数字后紧跟字母时视觉偏挤；需要混排编号时改用 Noto Serif SC |
 | **字体子集化** | 数科等阅读器对 Noto 子集字体渲染异常（字符叠加），已回退为系统字体/完整字体；`tools/fonts/make_subsets.py` 仅供实验 |
 | **归并文档的 DocType** | `OFDMerger` 产出为新建文档（`DocType=OFD`），需再转换一次才符合 OFD-A |
 | **示例印章的自签名** | ofdrw 测试资源 `SESealData.DER`（证书 2018~2019、名称「测试单位名称 合同专用章」）**印章自签名无效**，数科版式会提示「签章无效」；该印章仅用于结构对拍。C# 侧 `SignProbe`/`SignTests` 自建印章自签名有效（证书为自签，阅读器可能提示「证书不受信」） |

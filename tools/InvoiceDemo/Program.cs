@@ -65,10 +65,13 @@ for (int i = 0; i < args.Length - 1; i++)
 outDir = Path.GetFullPath(outDir);
 Directory.CreateDirectory(outDir);
 
-// 优先使用随包内置仿宋（跨平台不依赖系统字体）；缺失时回退到本机字体目录
-string? builtinFont = Ofd.Font.BuiltinFonts.FangSongPath;
+// 默认使用内置 Noto Serif SC（拉丁为比例字宽，数字+字母混排视觉更均匀）；
+// 缺失时回退内置仿宋，再回退本机字体目录
+string? serifRegular = Ofd.Font.BuiltinFonts.NotoSerifPath();
+string? serifBold = Ofd.Font.BuiltinFonts.NotoSerifPath(bold: true);
+string? builtinFont = serifRegular ?? Ofd.Font.BuiltinFonts.FangSongPath;
 string bodyFontPath = bodyFontOverride ?? builtinFont ?? Path.Combine(fontDir, "仿宋_GB2312.ttf");
-string titleFontPath = titleFontOverride ?? builtinFont ?? Path.Combine(fontDir, "仿宋_GB2312.ttf");
+string titleFontPath = titleFontOverride ?? serifBold ?? bodyFontPath;
 
 Console.WriteLine($"font dir : {fontDir}");
 Console.WriteLine($"body font: {Path.GetFileName(bodyFontPath)} 存在={File.Exists(bodyFontPath)}");
