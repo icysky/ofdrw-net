@@ -36,6 +36,13 @@ public class Probe {
         try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(report, StandardCharsets.UTF_8))) {
             w.print(signature(layoutOfd));
 
+            // 场景 5：数字签名（GB/T 35275 容器）→ 签名结构摘要
+            Path signedOfd = outDir.resolve("java-signed.ofd");
+            buildSignedDocument(layoutOfd, signedOfd);
+            w.println();
+            w.println("### signature");
+            w.print(signatureSummary(signedOfd));
+
             // 场景 4：水印（分页注释平铺）→ 结构签名
             Path wmOfd = outDir.resolve("java-watermark.ofd");
             buildWatermarkDocument(layoutOfd, wmOfd);
@@ -138,6 +145,79 @@ public class Probe {
         }
     }
 
+    private static void buildSignedDocument(Path src, Path out) throws Exception {
+        java.security.Security.addProvider(new org.bouncycastle.jce.provider.BouncyCastleProvider());
+
+        java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("EC", "BC");
+        kpg.initialize(new java.security.spec.ECGenParameterSpec("sm2p256v1"));
+        java.security.KeyPair kp = kpg.generateKeyPair();
+
+        org.bouncycastle.asn1.x500.X500Name subject = new org.bouncycastle.asn1.x500.X500Name("CN=Probe,O=OFD,C=CN");
+        java.math.BigInteger serial = java.math.BigInteger.valueOf(100L);
+        java.util.Date notBefore = new java.util.Date(System.currentTimeMillis() - 86400000L);
+        java.util.Date notAfter = new java.util.Date(System.currentTimeMillis() + 86400000L);
+
+        org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder builder =
+                new org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder(
+                        subject, serial, notBefore, notAfter, subject, kp.getPublic());
+        org.bouncycastle.operator.ContentSigner cs =
+                new org.bouncycastle.operator.jcajce.JcaContentSignerBuilder("SM3withSM2")
+                        .setProvider("BC").build(kp.getPrivate());
+        java.security.cert.X509Certificate cert =
+                new org.bouncycastle.cert.jcajce.JcaX509CertificateConverter()
+                        .setProvider("BC").getCertificate(builder.build(cs));
+
+        try (OFDReader reader = new OFDReader(src);
+             org.ofdrw.sign.OFDSigner signer = new org.ofdrw.sign.OFDSigner(reader, out)) {
+            signer.setSignContainer(new org.ofdrw.sign.signContainer.GBT35275DSContainer(cert, kp.getPrivate())).exeSign();
+        }
+    }
+
+    private static String signatureSummary(Path ofd) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        List<String> names = new ArrayList<>();
+        java.util.Map<String, byte[]> entries = new java.util.LinkedHashMap<>();
+
+        try (ZipFile zip = new ZipFile(ofd.toFile(), StandardCharsets.UTF_8)) {
+            Enumeration<? extends ZipEntry> e = zip.entries();
+            while (e.hasMoreElements()) {
+                ZipEntry ze = e.nextElement();
+                if (ze.isDirectory()) continue;
+                try (java.io.InputStream in = zip.getInputStream(ze)) {
+                    entries.put(ze.getName(), in.readAllBytes());
+                }
+            }
+        }
+        for (String n : entries.keySet()) if (n.contains("Sign")) names.add(n);
+        Collections.sort(names);
+        for (String n : names) sb.append("entry=").append(n).append('\n');
+
+        String sigList = new String(entries.getOrDefault("Doc_0/Signs/Signatures.xml", new byte[0]), StandardCharsets.UTF_8);
+        String sig = new String(entries.getOrDefault("Doc_0/Signs/Sign_0/Signature.xml", new byte[0]), StandardCharsets.UTF_8);
+
+        sb.append("signatures=").append(count(sigList, "<ofd:Signature "))
+                .append(" type=").append(firstMatch(sigList, "Type=\"([^\"]+)\""))
+                .append(" provider=").append(firstMatch(sig, "ProviderName=\"([^\"]+)\""))
+                .append(" method=").append(firstMatch(sig, "SignatureMethod>([^<]+)<"))
+                .append(" checkMethod=").append(firstMatch(sig, "CheckMethod=\"([^\"]+)\""))
+                .append(" references=").append(count(sig, "<ofd:Reference "))
+                .append(" signedValue=").append(entries.containsKey("Doc_0/Signs/Sign_0/SignedValue.dat") ? 1 : 0)
+                .append(" seal=").append(entries.containsKey("Doc_0/Signs/Sign_0/Seal.esl") ? 1 : 0)
+                .append(" maxSignId=").append(firstMatch(sigList, "MaxSignId>([^<]+)<"))
+                .append('\n');
+
+        return sb.toString();
+    }
+    private static int count(String text, String needle) {
+        int c = 0, i = 0;
+        while ((i = text.indexOf(needle, i)) >= 0) { c++; i += needle.length(); }
+        return c;
+    }
+
+    private static String firstMatch(String text, String regex) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(regex).matcher(text);
+        return m.find() ? m.group(1) : "none";
+    }
     private static void buildWatermarkDocument(Path src, Path out) throws Exception {
         try (OFDReader reader = new OFDReader(src); OFDDoc doc = new OFDDoc(reader, out)) {
             org.ofdrw.layout.edit.Watermark wm = new org.ofdrw.layout.edit.Watermark(org.ofdrw.layout.PageLayout.A4())

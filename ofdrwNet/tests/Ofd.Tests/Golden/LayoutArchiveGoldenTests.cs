@@ -315,6 +315,90 @@ public class LayoutArchiveGoldenTests : IDisposable
         return sb.ToString();
     }
 
+    /// <summary>签名包结构摘要（不含证书/时间/ID，便于跨实现比对）。</summary>
+    private static string SignatureSummary(string ofd)
+    {
+        var entries = new Dictionary<string, string>(StringComparer.Ordinal);
+        using (var zip = ZipFile.OpenRead(ofd))
+        {
+            foreach (var e in zip.Entries)
+            {
+                if (string.IsNullOrEmpty(e.Name)) continue;
+
+                using var stream = e.Open();
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                entries[e.FullName] = reader.ReadToEnd();
+            }
+        }
+
+        var sb = new StringBuilder();
+        foreach (var name in entries.Keys.Where(n => n.Contains("Sign")).OrderBy(n => n, StringComparer.Ordinal))
+            sb.Append("entry=").Append(name).Append('\n');
+
+        entries.TryGetValue("Doc_0/Signs/Signatures.xml", out var sigList);
+        entries.TryGetValue("Doc_0/Signs/Sign_0/Signature.xml", out var sig);
+        sigList ??= "";
+        sig ??= "";
+
+        sb.Append("signatures=").Append(Count(sigList, "<ofd:Signature "))
+            .Append(" type=").Append(First(sigList, "Type=\"([^\"]+)\""))
+            .Append(" provider=").Append(First(sig, "ProviderName=\"([^\"]+)\""))
+            .Append(" method=").Append(First(sig, "SignatureMethod>([^<]+)<"))
+            .Append(" checkMethod=").Append(First(sig, "CheckMethod=\"([^\"]+)\""))
+            .Append(" references=").Append(Count(sig, "<ofd:Reference "))
+            .Append(" signedValue=").Append(entries.ContainsKey("Doc_0/Signs/Sign_0/SignedValue.dat") ? 1 : 0)
+            .Append(" seal=").Append(entries.ContainsKey("Doc_0/Signs/Sign_0/Seal.esl") ? 1 : 0)
+            .Append(" maxSignId=").Append(First(sigList, "MaxSignId>([^<]+)<"))
+            .Append('\n');
+
+        return sb.ToString();
+    }
+
+    [Fact]
+    public void Signature_matches_java_baseline()
+    {
+        string plain = Path.Combine(_root, "sig-src.ofd");
+        using (var doc = new OFDDoc(plain)) doc.Add(new Paragraph("sig", 5));
+
+        var (priv, cert) = Ofd.Tests.Sign.SignTestKit.NewSm2Cert();
+
+        string signed = Path.Combine(_root, "sig-out.ofd");
+        using (var reader = new OFDReader(plain))
+        using (var signer = new Ofd.Sign.OFDSigner(reader, signed))
+        {
+            signer.SetSignContainer(new Ofd.Sign.SignContainer.GBT35275DSContainer(cert, priv)).ExeSign();
+        }
+
+        string baselinePath = Path.Combine(AppContext.BaseDirectory, "TestData", "java-signature-golden.txt");
+        Assert.True(File.Exists(baselinePath), "缺少 Java 签名基线: " + baselinePath);
+
+        string expected = string.Join("\n",
+            File.ReadAllLines(baselinePath, Encoding.UTF8)
+                .Where(l => !l.StartsWith('#'))
+                .Select(l => l.TrimEnd())
+                .Where(l => l.Length > 0));
+
+        string actualSummary = SignatureSummary(signed);
+        Assert.Equal(Lines(expected), Lines(actualSummary));
+    }
+
+    private static int Count(string text, string needle)
+    {
+        int count = 0, index = 0;
+        while ((index = text.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += needle.Length;
+        }
+        return count;
+    }
+
+    private static string First(string text, string pattern)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(text, pattern);
+        return match.Success ? match.Groups[1].Value : "none";
+    }
+
     [Fact]
     public void Watermark_matches_java_baseline()
     {

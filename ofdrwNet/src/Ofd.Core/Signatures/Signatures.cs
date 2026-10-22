@@ -11,12 +11,21 @@ public class Signatures : OFDElement
     public Signatures() : base("Signatures") { }
 
     /// <summary>
-    /// 【可选属性】设置 安全标识最大值（推荐 "sNNN" 编码，避免影响文档入口文件的 ST_ID）。
+    /// 【可选元素】设置 安全标识最大值（<c>&lt;ofd:MaxSignId&gt;sNNN&lt;/ofd:MaxSignId&gt;</c>，图 85 表 66）。
+    /// <para>
+    /// 注：此前误实现为 <c>MaxSignID</c> 属性，与规范及 Java 实现（元素）不一致，
+    /// 导致产物缺少 MaxSignId。已通过与 Java 产物对拍发现并修正。
+    /// </para>
     /// </summary>
-    public Signatures SetMaxSignId(string? maxSignId) => (Signatures)AddAttribute("MaxSignID", maxSignId);
+    public Signatures SetMaxSignId(string? maxSignId)
+    {
+        RemoveOFDElemByNames("MaxSignId");
+        if (!string.IsNullOrEmpty(maxSignId)) AddOFDEntity("MaxSignId", maxSignId);
+        return this;
+    }
 
-    /// <summary>【可选属性】获取 安全标识最大值，不存在 null。</summary>
-    public string? GetMaxSignId() => AttributeValue("MaxSignID");
+    /// <summary>【可选元素】获取 安全标识最大值，不存在 null。</summary>
+    public string? GetMaxSignId() => GetOFDElementText("MaxSignId");
 
     /// <summary>【可选】增加 数字签名或安全签章的注册信息（null 忽略）。</summary>
     public Signatures AddSignature(Signature? signature)

@@ -3,7 +3,7 @@
 [ofdrw](https://github.com/ofdrw/ofdrw)（Java）的 **.NET 10** 移植：OFD 文件的读取、编辑、排版生成、数字签名、加密、OFD-A 归档转换与文档合并。
 
 - **类级 1:1 移植**：Java 侧 454 个类全部对应实现（`pkg` 中 3 个 DOM 工具类按等价能力合并）
-- **测试**：428 个测试，全绿（单元 + 端到端 + 结构签名 golden + Java 对拍）
+- **测试**：429 个测试，全绿（单元 + 端到端 + 结构签名 golden + Java 对拍）
 - **无 Java 运行时依赖**：加解密、签名、字体度量、图像处理均使用 .NET 生态（BouncyCastle / SkiaSharp）
 
 ## 模块
@@ -142,6 +142,7 @@ dotnet test -c Release --no-build --filter "FullyQualifiedName~LayoutArchiveGold
 | 排版（Times 字体、5mm/4mm 文本） | ✅ 完全一致：边界 `31.7,25.4,24.719,7` / `31.7,32.4,18.105,6`、字号、图层结构 |
 | 注释（`addAnnotation`） | ✅ 完全一致：`Annots/Annotations.xml`、分页注释条目、`type/visible/readOnly/Boundary` |
 | 水印（`addWatermark`） | ✅ 完全一致：平铺块数 `63`（7×9）、外观边界 `0,0,260,347` |
+| 数字签名（GB/T 35275） | ✅ 完全一致：`Signs/` 三件套、`type=Sign`、`ProviderName=ofdrw-sign`、`SignatureMethod`、`references=5`、`MaxSignId=s001` **← 对拍发现并修正了 `MaxSignId` 被错写成属性** |
 | OFD-A 归档转换 | ⚠️ **Java 侧不可用**：缺 `DocumentRes.xml` 或 `PublicRes.xml` 时 `ResourcePlacementHandler` 直接抛 `FileNotFoundException`；C# 版已修复，此环节以 C# 行为为准 |
 
 复现 Java 基线：

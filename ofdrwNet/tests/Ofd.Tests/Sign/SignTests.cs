@@ -168,7 +168,7 @@ public class SignTests : IDisposable
 
         // Signatures.xml：最大 ID（签名 s001 + 签章外观 s002）与签名记录
         string signaturesXml = System.Text.Encoding.UTF8.GetString(entries["Doc_0/Signs/Signatures.xml"]);
-        Assert.Contains("MaxSignID=\"s002\"", signaturesXml);
+        Assert.Contains("<ofd:MaxSignId>s002</ofd:MaxSignId>", signaturesXml);
         Assert.Contains("Type=\"Seal\"", signaturesXml);
         Assert.Contains("ID=\"s001\"", signaturesXml);
 
@@ -258,7 +258,7 @@ public class SignTests : IDisposable
 
         var entries = ReadEntries(second);
         string signaturesXml = System.Text.Encoding.UTF8.GetString(entries["Doc_0/Signs/Signatures.xml"]);
-        Assert.Contains("MaxSignID=\"s002\"", signaturesXml);
+        Assert.Contains("<ofd:MaxSignId>s002</ofd:MaxSignId>", signaturesXml);
         Assert.Contains("Doc_0/Signs/Sign_1/Signature.xml", entries.Keys);
         Assert.Contains("Doc_0/Signs/Sign_0/Signature.xml", entries.Keys);
     }
