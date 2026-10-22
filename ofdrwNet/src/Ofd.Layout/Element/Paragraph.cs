@@ -384,10 +384,15 @@ public class Paragraph : Div
         var p1 = (Paragraph)div1;
         var p2 = (Paragraph)div2;
 
-        // seq2 为空：可能是 margin 等参数导致空间不足
+        // seq2 为空：所有行都装得下
+        // 注：此处必须把 p1 的高度收缩到实际可用空间。否则 p1 会保留克隆前的固定高度
+        // （例如预设 210mm 而本页只剩 36mm），布局分析器会反复切分同一高度而不推进，
+        // 表现为无限循环 + 内存暴涨。
         if (seq2.Count == 0)
         {
-            p1.SetLines(seq1).SetMarginBottom(0d).SetBorderBottom(0d).SetPaddingBottom(0d);
+            p1.SetLines(seq1)
+                .SetMarginBottom(0d).SetBorderBottom(0d).SetPaddingBottom(0d)
+                .SetHeight(Math.Max(availableHeight, 0d));
             p2.SetHeight(0d).SetMarginTop(0d).SetBorderTop(0d).SetPaddingTop(0d);
             return new Div[] { p1, p2 };
         }

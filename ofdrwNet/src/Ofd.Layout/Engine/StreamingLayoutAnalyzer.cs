@@ -22,6 +22,14 @@ public class StreamingLayoutAnalyzer
     /// <summary>当前虚拟页面。</summary>
     private VirtualPage? _vPage;
 
+    /// <summary>连续无进展（切分后高度未减少）次数。</summary>
+    private int _stallCount;
+
+    /// <summary>允许的连续无进展次数上限。</summary>
+    private const int MaxStall = 8;
+
+    private const double Epsilon = 1e-9;
+
     public StreamingLayoutAnalyzer(PageLayout layout)
     {
         _pageWorkArea = layout.GetWorkerArea();
@@ -81,6 +89,21 @@ public class StreamingLayoutAnalyzer
             var blocks = SegmentBlocking(segment, _remainArea.Clone());
             if (blocks != null && blocks.Length > 0)
             {
+                // 防御：切分后首段高度若未减少，说明无法推进（会无限切分并耗尽内存）。
+                // 这里限制连续无进展次数，超过即抛出明确异常而不是 OOM。
+                if (blocks[0].GetHeight() >= segment.GetHeight() - Epsilon)
+                {
+                    if (++_stallCount > MaxStall)
+                    {
+                        throw new InvalidOperationException(
+                            "布局无法推进：元素高度超出可用空间且切分后高度未减少（请检查元素的固定高度与 Integrity 设置）");
+                    }
+                }
+                else
+                {
+                    _stallCount = 0;
+                }
+
                 // 逆序入队，保证原顺序
                 for (int i = blocks.Length - 1; i >= 0; i--) seq.AddFirst(blocks[i]);
             }

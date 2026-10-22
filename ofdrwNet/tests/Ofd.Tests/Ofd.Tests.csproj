@@ -24,4 +24,8 @@
     <!-- Java 侧探针 golden 基准（tools/probe 生成，详见 docs/ofdrw-net10-highrisk-recheck.md） -->
     <None Include="TestData\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- 测试串行执行：避免并行测试集把内存（尤其 SkiaSharp 非托管内存）打爆 -->
+    <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

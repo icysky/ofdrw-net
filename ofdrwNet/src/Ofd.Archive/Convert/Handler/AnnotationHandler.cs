@@ -37,19 +37,29 @@ public class AnnotationHandler : IArchiveHandler
         }
     }
 
-    /// <summary>把 Appearance 下所有 PageBlock 的子元素提升到 Appearance 级并删除被掏空的块。</summary>
+    /// <summary>
+    /// 把 Appearance 下所有 PageBlock 的子元素提升到 Appearance 级并删除被掏空的块。
+    /// <para>
+    /// 注意：此处必须有界。若父指针不一致导致 <see cref="DomElement.Detach"/> 失效，
+    /// 原先的 while(true) 会每轮重新分配列表并永久循环（表现为内存单调暴涨）。
+    /// 这里直接操作 Kids 列表摘除节点，并设置最大迭代次数兜底。
+    /// </para>
+    /// </summary>
     private static void FlattenPageBlocks(DomElement appearance)
     {
-        while (true)
+        const int maxRounds = 32;
+
+        for (int round = 0; round < maxRounds; round++)
         {
             var blocks = DomWalker.Descendants(appearance, "PageBlock").ToList();
             if (blocks.Count == 0) return;
 
             foreach (var block in blocks)
             {
-                // 提升子元素
+                // 提升子元素（直接摘除，避免依赖 Parent 指针）
                 foreach (var kid in block.Kids.ToList())
                 {
+                    block.Kids.Remove(kid);
                     if (kid is DomElement el)
                     {
                         el.Detach();
@@ -57,12 +67,13 @@ public class AnnotationHandler : IArchiveHandler
                     }
                     else
                     {
-                        block.Kids.Remove(kid);
                         appearance.Kids.Add(kid);
                     }
                 }
 
+                block.Kids.Clear();
                 block.Detach();
+                appearance.Kids.Remove(block);
             }
         }
     }

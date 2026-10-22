@@ -1,4 +1,4 @@
-using Ofd.Core.BasicType;
+﻿using Ofd.Core.BasicType;
 using Ofd.Layout.Element.Canvas;
 
 namespace Ofd.Layout.Edit;
@@ -74,6 +74,10 @@ public class WatermarkDrawer : IDrawer
 
         var metrics = ctx.MeasureText(_value);
 
+        // 防零步长死循环：间距 <= 0 时无法推进，直接按单次绘制处理
+        double stepX = _intervalX is > 0 ? _intervalX.Value : width;
+        double stepY = _intervalY is > 0 ? _intervalY.Value : height;
+
         double x = boundary.TopLeftX;
         while (x < width)
         {
@@ -89,9 +93,9 @@ public class WatermarkDrawer : IDrawer
 
                 if (_debug) DebugBorder(ctx, metrics, x, y);
 
-                y += _intervalY ?? 0;
+                y += stepY;
             }
-            x += _intervalX ?? 0;
+            x += stepX;
         }
     }
 
