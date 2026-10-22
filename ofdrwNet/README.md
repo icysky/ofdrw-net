@@ -188,77 +188,40 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 3. 印章图片能被阅读器解码：**PNG 带 alpha 可用**（实测数科正常显示），
    若目标阅读器不认 alpha，再用 `--flatten` 转成不透明 RGB 兜底
 
-### 字体选型与子集化
+### 字体策略（默认使用系统字体）
 
-**默认字体（库级）**：`Font.GetDefault()` 返回随包分发的 **Noto Sans SC 子集（GBK 档，Medium）**，
-即所有排版元素在未显式指定字体时都会使用它并**内嵌字体文件**——跨机器排版确定性，且满足
-OFD-A 的「字体必须嵌入」要求。仅当内置字体文件缺失时才回退到系统宋体。
-
-```csharp
-// 想换成更小的 GB2312 档（缺 龘/犇/垚 等），在应用启动时设置一次
-Ofd.Font.BundledFonts.DefaultTier = Ofd.Font.BundledFontTier.Gb2312;
-```
-
-**全程不依赖 Python**：内置字体随 NuGet/输出目录分发（`Assets/Noto`），动态子集化（`--subset`）
-只是可选的体积优化，生产与开发都可以不用。
-
-选 Noto 的理由（`tools/fonts/inspect_font.py` 实测）：
-
-| 字体 | 字形数 | 关键字符缺失（`¥ € ㎡ ㎥ ℉ 𠮷 龘 犇 垚` 等） |
-|---|---:|---|
-| **NotoSansSC-Medium** | 57,571 | **0** |
-| **NotoSansSC-Bold** | 50,230 | **0** |
-| 仿宋_GB2312 | 7,541 | 9 |
-| 方正小标宋简体 | 7,701 | 9 |
-
-**体积问题与解法**：Noto 整包 12.7 MB / 15.8 MB，直接内嵌会让单份发票接近 28 MB。
-`tools/InvoiceDemo` 默认启用**两遍排版 + 字体子集化**：
-
-1. 第一遍用原字体排版，从产物 `Content.xml` 收集**实际用到的字符**（并叠加水印文本与常用符号）
-2. 调 `python -m fontTools.subset`（需 `pip install fonttools`）生成子集字体
-3. 第二遍用子集字体重排并嵌入
-
-实测（发票演示）：
-
-| 项 | 整包嵌入 | 子集化后 |
-|---|---|---|
-| body 字体 | 12.7 MB | **25 KB** |
-| title 字体 | 15.8 MB | **30 KB** |
-| `invoice-plain.ofd` | ~28 MB（估算） | **44 KB** |
-
-相关参数：`--body-font <ttf>`、`--title-font <ttf>`、`--no-subset`（关闭子集化）；
-字体检查：`python tools\fonts\inspect_font.py <字体.ttf> [...]`。
-
-**随包子集（免 Python 兜底）**：`src/Ofd.Font/Assets/Noto/` 内置两档 Noto 子集，构建时复制到
-输出目录 `Assets/Noto`，通过 `BundledFonts` 使用：
-
-| 档位 | 汉字数 | 字体体积（Medium/Bold） | 缺失示例 | 单份发票 `invoice-plain.ofd` |
-|---|---:|---:|---|---:|
-| `Gb2312` | 6,763 | 1.93 / 2.20 MB | `龘 犇 垚 𠮷` | 2.8 MB |
-| `Gbk` | 21,003 | 5.87 / 6.71 MB | `𠮷`（扩展 B 区） | 8.6 MB |
-| `Cjk`（按需生成） | BMP 全部 | 7.88 / 11.23 MB | `𠮷` | — |
-| `CjkExt`（按需生成） | BMP + 扩展 B | 8.51 / 13.48 MB | 无 | — |
-| **动态子集（默认）** | 仅实际用到的字 | 25 / 30 KB | 无 | **44 KB** |
-
-> **GB2312 不够用**：`龘`（U+9F98）、`犇`（U+7287）、`垚`（U+579A）都在 GBK 里但**不在 GB2312**；
-> `𠮷`（U+20BB7）连 GBK 都没有，只有 `CjkExt` 或完整 Noto 才覆盖。人名/地名用字多时请选 `Gbk` 及以上。
-
-```csharp
-// 代码中使用内置字体
-var font = BundledFonts.Load(BundledFontWeight.Medium, BundledFontTier.Gbk);
-// 或只取路径
-string? path = BundledFonts.ResolvePath(BundledFontWeight.Bold, BundledFontTier.Gb2312);
-```
+**默认字体**：`Font.GetDefault()` 返回**系统宋体**（`FontName.SimSun`），不嵌入字体文件，
+与 Java 版行为一致。发票演示默认使用 `仿宋_GB2312.ttf` + `方正小标宋简体.ttf`（整包嵌入）。
 
 ```powershell
-# 命令行：使用内置子集（无需 Python）
-dotnet run --project tools\InvoiceDemo -c Release -- --bundled gbk
-# 重新生成全部档位（含体积较大的 cjk / cjk-ext）
-python tools\fonts\make_subsets.py
+# 指定任意字体文件（会被整包嵌入产物）
+dotnet run --project tools\InvoiceDemo -c Release -- `
+  --body-font "E:\...\仿宋_GB2312.ttf" --title-font "E:\...\方正小标宋简体.ttf"
 ```
 
-> 生产环境注意：子集化依赖 Python + fonttools；若不可用会自动回退到整包嵌入并打印警告，
-> 此时请改用体积较小的字体（如仿宋）或预先生成子集字体文件。
+**为什么不用 Noto / 不做字体子集化**（实测记录，避免重复踩坑）：
+
+| 方案 | 体积 | 数科版式渲染 |
+|---|---:|---|
+| 完整 Noto Sans SC | 19 MB/份 | ❌ 字符叠加 |
+| Noto GBK 子集 | 8.6 MB/份 | ❌ 字符叠加 |
+| Noto GB2312 子集 | 2.8 MB/份 | ❌ 字符叠加 |
+| Noto 子集（`--retain-gids`） | 8.5 MB/份 | ❌ 字符叠加 |
+| 仿宋 + 方正（整包） | 4.2 MB/份 | ✅ 正常 |
+
+排查结论：生成物除了字体文件之外**逐字节一致**（TextObject 数量、X/Y、`DeltaX`、水印 `CTM`/`Alpha` 全同），
+子集字体也不缺字、`unitsPerEm`/`hhea`/`OS/2` 与原版一致；差异只在字体文件被阅读器解析的方式上。
+因此**当前不使用 Noto、也不做子集化**，统一走系统字体/常见中文字体整包嵌入。
+
+> 若后续需要确定性排版或更小体积：优先换体积较小的**完整**中文字体（如仿宋 3.8 MB），
+> 并在目标阅读器（数科/OFD 阅读器等）实测后再上线；`tools/fonts/` 下的 `inspect_font.py`
+> （字符覆盖检查）与 `make_subsets.py`（生成子集，**仅供实验**）保留。
+
+字体覆盖检查（选字体时用）：
+
+```powershell
+python tools\fonts\inspect_font.py "字体.ttf" [...]
+```
 
 ### 印章类型（`SES_ESPropertyInfo.type`）取值与用法
 
@@ -363,7 +326,8 @@ java -cp "<cp>;tools\javaprobe\classes" Probe validate tools\javaprobe\out\cs-se
 |---|---|
 | **JBIG2 解码** | SkiaSharp 不内置 JBIG2 解码器，`ImageUtils.ReadJb2` 抛 `NotSupportedException` |
 | **SES 电子签章深度解析** | `DLOFDReader`（旧版、已标注过时）不解析 STAMP 结构，签章注释返回空列表 |
-| **字体度量** | 与 Java 一致依赖运行环境字体；需要确定性排版时使用带宽度映射表的字体（Times New Roman / Noto） |
+| **字体度量** | 与 Java 一致依赖运行环境字体；需要确定性排版时显式传入字体文件 |
+| **字体子集化** | 数科等阅读器对 Noto 子集字体渲染异常（字符叠加），已回退为系统字体/完整字体；`tools/fonts/make_subsets.py` 仅供实验 |
 | **归并文档的 DocType** | `OFDMerger` 产出为新建文档（`DocType=OFD`），需再转换一次才符合 OFD-A |
 | **示例印章的自签名** | ofdrw 测试资源 `SESealData.DER`（证书 2018~2019、名称「测试单位名称 合同专用章」）**印章自签名无效**，数科版式会提示「签章无效」；该印章仅用于结构对拍。C# 侧 `SignProbe`/`SignTests` 自建印章自签名有效（证书为自签，阅读器可能提示「证书不受信」） |
 

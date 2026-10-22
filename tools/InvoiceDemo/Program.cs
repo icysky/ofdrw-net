@@ -22,7 +22,7 @@ using BcX509Certificate = Org.BouncyCastle.X509.X509Certificate;
 // 演示：自定义字体 + 双行全屏水印 + 真实印章图片签章 + OFD-A 转换
 // 用法：dotnet run --project tools/InvoiceDemo -c Release -- [--font-dir 目录] [--seal 图片] [--out 输出目录]
 
-string fontDir = @"E:\NewProjects\大庆\backend\fonts";
+string fontDir = @"E:\NewProjects\大庆\backend\bin\ManualRun\fonts";
 string sealPath = @"E:\NewProjects\大庆\backend\bin\ManualRun\印章\stamp.png";
 string outDir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "out");
 bool ride = false;
@@ -31,8 +31,9 @@ int sealType = 4;
 bool flatten = false;
 double wmFontSize = 4.5d;
 bool subset = false;
-bool bundled = true;
-var bundledTier = Ofd.Font.BundledFontTier.Gb2312;
+
+bool watermark = true;
+
 string? bodyFontOverride = null;
 string? titleFontOverride = null;
 double wmIntervalX = 62d;
@@ -48,12 +49,7 @@ for (int i = 0; i < args.Length - 1; i++)
     else if (args[i] == "--title-font" && i + 1 < args.Length) titleFontOverride = args[++i];
     else if (args[i] == "--no-subset") subset = false;
     else if (args[i] == "--subset") subset = true;
-    else if (args[i] == "--bundled")
-    {
-        bundled = true;
-        if (i + 1 < args.Length && (args[i + 1] == "gb2312" || args[i + 1] == "gbk"))
-            bundledTier = args[++i] == "gbk" ? Ofd.Font.BundledFontTier.Gbk : Ofd.Font.BundledFontTier.Gb2312;
-    }
+    else if (args[i] == "--no-watermark") watermark = false;
     else if (args[i] == "--seal-type" && i + 1 < args.Length)
         sealType = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
     else if (args[i] == "--wm-font-size" && i + 1 < args.Length)
@@ -69,8 +65,8 @@ for (int i = 0; i < args.Length - 1; i++)
 outDir = Path.GetFullPath(outDir);
 Directory.CreateDirectory(outDir);
 
-string bodyFontPath = bodyFontOverride ?? Path.Combine(fontDir, "NotoSansSC-Medium.ttf");
-string titleFontPath = titleFontOverride ?? Path.Combine(fontDir, "NotoSansSC-Bold.ttf");
+string bodyFontPath = bodyFontOverride ?? Path.Combine(fontDir, "仿宋_GB2312.ttf");
+string titleFontPath = titleFontOverride ?? Path.Combine(fontDir, "方正小标宋简体.ttf");
 
 Console.WriteLine($"font dir : {fontDir}");
 Console.WriteLine($"body font: {Path.GetFileName(bodyFontPath)} 存在={File.Exists(bodyFontPath)}");
@@ -78,23 +74,6 @@ Console.WriteLine($"title    : {Path.GetFileName(titleFontPath)} 存在={File.Ex
 Console.WriteLine($"seal     : {sealPath} 存在={File.Exists(sealPath)}");
 if (!File.Exists(bodyFontPath) || !File.Exists(titleFontPath) || !File.Exists(sealPath))
     return 2;
-
-if (subset) bundled = false;  // 动态子集化走原始字体，不用内置子集
-
-if (bundled)
-{
-    // 默认使用随包子集（无需 Python）：body/title 均可被 --body-font/--title-font 覆盖
-    string? b = Ofd.Font.BundledFonts.ResolvePath(Ofd.Font.BundledFontWeight.Medium, bundledTier);
-    string? t = Ofd.Font.BundledFonts.ResolvePath(Ofd.Font.BundledFontWeight.Bold, bundledTier);
-    if (b == null || t == null)
-    {
-        Console.WriteLine("未找到随包子集字体（Assets/Noto），可用 tools/fonts/make_subsets.py 生成");
-        return 2;
-    }
-
-    bodyFontPath = bodyFontOverride ?? b;
-    titleFontPath = titleFontOverride ?? t;
-}
 
 if (ride) return RunRideDemo(bodyFontPath, sealPath, outDir, sealAlpha, flatten, sealType);
 
@@ -122,8 +101,14 @@ try
     BuildPlain(plain, bodyFontPath, titleFontPath);
     Console.WriteLine($"1) 生成: {plain} ({new FileInfo(plain).Length / 1024} KB)");
 
-    // 2) 双行 45° 全屏水印
-    string watermarked = Path.Combine(outDir, "invoice-watermark.ofd");
+    // 2) 双行 45° 全屏水印（可用 --no-watermark 跳过，便于定位渲染问题）
+    string watermarked = Path.Combine(outDir, watermark ? "invoice-watermark.ofd" : "invoice-nowm.ofd");
+    if (!watermark)
+    {
+        File.Copy(plain, watermarked, true);
+        Console.WriteLine($"2) 跳过水印: {watermarked}");
+    }
+    else
     using (var reader = new OFDReader(plain))
     using (var doc = new OFDDoc(reader, watermarked))
     {
@@ -351,17 +336,9 @@ static (string Body, string Title) PrepareSubsets(string outDir, string bodySrc,
     }
     catch (Exception ex)
     {
-        Console.WriteLine("   [警告] 字体子集化失败: " + ex.Message);
+        Console.WriteLine("   [警告] 字体子集化失败，改用原字体: " + ex.Message);
 
-        // 优先回退到随包 GBK 子集，避免整包嵌入 12~16MB 完整字体
-        string? b = Ofd.Font.BundledFonts.ResolvePath(Ofd.Font.BundledFontWeight.Medium, Ofd.Font.BundledFontTier.Gbk);
-        string? t = Ofd.Font.BundledFonts.ResolvePath(Ofd.Font.BundledFontWeight.Bold, Ofd.Font.BundledFontTier.Gbk);
-        if (b != null && t != null)
-        {
-            Console.WriteLine("   改用随包 GBK 子集字体");
-            return (b, t);
-        }
-
+        // 注：不再回退到内置 Noto 子集——实测数科等阅读器对子集字体渲染异常（字符叠加）。
         return (bodySrc, titleSrc);
     }
 }

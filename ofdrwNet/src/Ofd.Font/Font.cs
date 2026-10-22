@@ -28,11 +28,13 @@ public class Font
 
     /// <summary>默认字体（宋体）。</summary>
     /// <summary>
-    /// 默认字体：优先使用随包分发的 Noto Sans SC 子集（内嵌、跨环境确定性，
-    /// 覆盖 GBK 全部汉字），仅在内置字体缺失时回退到系统宋体。
+    /// 默认字体：系统宋体（不嵌入字体文件）。
+    /// <para>
+    /// 说明：曾尝试默认内嵌 Noto Sans SC 子集，但实测部分国产阅读器（数科）对子集字体
+    /// 渲染异常（字符叠加），已回退为系统字体。若需确定性排版，请显式传入带文件的字体。
+    /// </para>
     /// </summary>
-    public static Font GetDefault() =>
-        BundledFonts.LoadDefault() ?? FontName.SimSun.Font();
+    public static Font GetDefault() => FontName.SimSun.Font();
 
     public Font(string name, string familyName)
     {

@@ -1,13 +1,9 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="3.119.0" />
     <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="3.119.0" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Ofd.Core\Ofd.Core.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <!-- 随包分发的 Noto Sans SC 子集（GB2312 / GBK 两档，生成方式见 tools/fonts/make_subsets.py） -->
-    <Content Include="Assets\Noto\*.ttf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
