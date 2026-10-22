@@ -26,8 +26,11 @@ string fontDir = @"E:\NewProjects\大庆\backend\bin\ManualRun\fonts";
 string sealPath = @"E:\NewProjects\大庆\backend\bin\ManualRun\印章\stamp.png";
 string outDir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "out");
 bool ride = false;
-double sealAlpha = 1d;
+double sealAlpha = 0.7d;
 bool flatten = false;
+double wmFontSize = 5.5d;
+double wmIntervalX = 62d;
+double wmIntervalY = 40d;
 for (int i = 0; i < args.Length - 1; i++)
 {
     if (args[i] == "--font-dir") fontDir = args[i + 1];
@@ -35,6 +38,12 @@ for (int i = 0; i < args.Length - 1; i++)
     else if (args[i] == "--out") outDir = args[i + 1];
     else if (args[i] == "--ride") ride = true;
     else if (args[i] == "--flatten") flatten = true;
+    else if (args[i] == "--wm-font-size" && i + 1 < args.Length)
+        wmFontSize = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
+    else if (args[i] == "--wm-interval-x" && i + 1 < args.Length)
+        wmIntervalX = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
+    else if (args[i] == "--wm-interval-y" && i + 1 < args.Length)
+        wmIntervalY = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
     else if (args[i] == "--seal-alpha" && i + 1 < args.Length)
         sealAlpha = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
 }
@@ -77,12 +86,12 @@ try
         var wm = new Watermark(PageLayout.A4())
             .SetValue("####-####-####-####-####授权无效\n请联系供应商或开发商获取授权")
             .SetFont(BodyFont, bodyFontPath)
-            .SetFontSize(6.5)
+            .SetFontSize(wmFontSize)
             .SetColor("#C00000")
             .SetGlobalAlpha(0.12)
             .SetAngle(45)
-            .SetIntervalX(95)
-            .SetIntervalY(58);
+            .SetIntervalX(wmIntervalX)
+            .SetIntervalY(wmIntervalY);
 
         doc.AddWatermark(wm);
     }
