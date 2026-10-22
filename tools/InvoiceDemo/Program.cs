@@ -1,0 +1,274 @@
+﻿using System.Diagnostics;
+using Ofd.Archive.Convert;
+using V1 = Ofd.Gm.Ses.V1;
+using V4 = Ofd.Gm.Ses.V4;
+using Ofd.Layout;
+using Ofd.Layout.Edit;
+using Ofd.Layout.Element;
+using Ofd.Layout.Element.Canvas;
+using Ofd.Reader;
+using Ofd.Sign;
+using Ofd.Sign.SignContainer;
+using Org.BouncyCastle.Asn1;
+using Org.BouncyCastle.Asn1.GM;
+using Org.BouncyCastle.Asn1.X9;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.X509;
+using SkiaSharp;
+using BcX509Certificate = Org.BouncyCastle.X509.X509Certificate;
+
+// 演示：自定义字体 + 双行全屏水印 + 真实印章图片签章 + OFD-A 转换
+// 用法：dotnet run --project tools/InvoiceDemo -c Release -- [--font-dir 目录] [--seal 图片] [--out 输出目录]
+
+string fontDir = @"E:\NewProjects\大庆\backend\bin\ManualRun\fonts";
+string sealPath = @"E:\NewProjects\大庆\backend\bin\ManualRun\印章\stamp.png";
+string outDir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "out");
+for (int i = 0; i < args.Length - 1; i++)
+{
+    if (args[i] == "--font-dir") fontDir = args[i + 1];
+    else if (args[i] == "--seal") sealPath = args[i + 1];
+    else if (args[i] == "--out") outDir = args[i + 1];
+}
+
+outDir = Path.GetFullPath(outDir);
+Directory.CreateDirectory(outDir);
+
+string bodyFontPath = Path.Combine(fontDir, "仿宋_GB2312.ttf");
+string titleFontPath = Path.Combine(fontDir, "方正小标宋简体.ttf");
+
+Console.WriteLine($"font dir : {fontDir}");
+Console.WriteLine($"body font: {Path.GetFileName(bodyFontPath)} 存在={File.Exists(bodyFontPath)}");
+Console.WriteLine($"title    : {Path.GetFileName(titleFontPath)} 存在={File.Exists(titleFontPath)}");
+Console.WriteLine($"seal     : {sealPath} 存在={File.Exists(sealPath)}");
+if (!File.Exists(bodyFontPath) || !File.Exists(titleFontPath) || !File.Exists(sealPath))
+    return 2;
+
+const string BodyFont = "发票仿宋";
+const string TitleFont = "发票标题";
+
+try
+{
+    // 1) 排版生成发票
+    string plain = Path.Combine(outDir, "invoice-plain.ofd");
+    using (var doc = new OFDDoc(plain))
+    {
+        // A4 默认页边距 31.7/25.4 → 版心仅 146.6mm 宽；改 15mm 后版心 180×267，容纳 170mm 画布
+        doc.SetDefaultPageLayout(PageLayout.A4().SetMargin(15));
+        doc.Add(new Canvas(170, 240, new InvoiceDrawer(bodyFontPath, titleFontPath)));
+    }
+    Console.WriteLine($"1) 生成: {plain} ({new FileInfo(plain).Length / 1024} KB)");
+
+    // 2) 双行 45° 全屏水印
+    string watermarked = Path.Combine(outDir, "invoice-watermark.ofd");
+    using (var reader = new OFDReader(plain))
+    using (var doc = new OFDDoc(reader, watermarked))
+    {
+        var wm = new Watermark(PageLayout.A4())
+            .SetValue("####-####-####-####-####授权无效\n请联系供应商或开发商获取授权")
+            .SetFont(BodyFont, bodyFontPath)
+            .SetFontSize(6.5)
+            .SetColor("#C00000")
+            .SetGlobalAlpha(0.12)
+            .SetAngle(45)
+            .SetIntervalX(95)
+            .SetIntervalY(58);
+
+        doc.AddWatermark(wm);
+    }
+    Console.WriteLine($"2) 水印: {watermarked}");
+
+    // 3) 用真实印章图片签章
+    var (priv, cert) = NewSm2Cert();
+    var seal = BuildSealFromImage(sealPath, cert, priv);
+
+    string sealedOfd = Path.Combine(outDir, "invoice-sealed.ofd");
+    using (var reader = new OFDReader(watermarked))
+    using (var signer = new OFDSigner(reader, sealedOfd))
+    {
+        signer.SetSignContainer(new SESV4Container(priv, seal, cert)).ExeSign();
+    }
+    Console.WriteLine($"3) 签章: {sealedOfd} ({new FileInfo(sealedOfd).Length / 1024} KB)");
+
+    // 4) 转换为 OFD-A
+    string archived = Path.Combine(outDir, "invoice-ofda.ofd");
+    new OFDArchiveConverter().Convert(sealedOfd, archived);
+
+    using (var reader = new OFDReader(archived))
+    {
+        Console.WriteLine($"4) 转换: {archived} 页数={reader.GetNumberOfPages()} DocType={reader.GetOFDDir().GetOfd().GetDocType()}");
+        var sigs = reader.GetDefaultSignatures();
+        Console.WriteLine($"   签章已移除={(sigs == null || sigs.GetSignatures().Count == 0)}");
+    }
+
+    var proc = Process.GetCurrentProcess();
+    proc.Refresh();
+    Console.WriteLine($"DEMO-OK peak={proc.PeakWorkingSet64 / 1024 / 1024}MB out={outDir}");
+    return 0;
+}
+catch (Exception ex)
+{
+    Console.WriteLine("DEMO-FAIL " + ex);
+    return 1;
+}
+
+static (ECPrivateKeyParameters, BcX509Certificate) NewSm2Cert(long serial = 81)
+{
+    var curve = ECNamedCurveTable.GetByName("sm2p256v1");
+    var domain = new ECDomainParameters(curve.Curve, curve.G, curve.N, curve.H);
+    var gen = new Org.BouncyCastle.Crypto.Generators.ECKeyPairGenerator();
+    gen.Init(new ECKeyGenerationParameters(domain, new Org.BouncyCastle.Security.SecureRandom()));
+    var kp = gen.GenerateKeyPair();
+
+    var certGen = new X509V3CertificateGenerator();
+    certGen.SetSerialNumber(Org.BouncyCastle.Math.BigInteger.ValueOf(serial));
+    certGen.SetIssuerDN(new Org.BouncyCastle.Asn1.X509.X509Name("CN=InvoiceDemo,O=OFD,C=CN"));
+    certGen.SetSubjectDN(new Org.BouncyCastle.Asn1.X509.X509Name("CN=InvoiceDemo,O=OFD,C=CN"));
+    certGen.SetNotBefore(DateTime.UtcNow.AddDays(-1));
+    certGen.SetNotAfter(DateTime.UtcNow.AddYears(1));
+    certGen.SetPublicKey(kp.Public);
+    var cert = certGen.Generate(new Org.BouncyCastle.Crypto.Operators.Asn1SignatureFactory("SM3withSM2", kp.Private));
+
+    return ((ECPrivateKeyParameters)kp.Private, cert);
+}
+
+static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, ECPrivateKeyParameters priv)
+{
+    byte[] png = File.ReadAllBytes(imagePath);
+    int pxW, pxH;
+    using (var bitmap = SKBitmap.Decode(png))
+    {
+        pxW = bitmap?.Width ?? 300;
+        pxH = bitmap?.Height ?? 300;
+    }
+
+    // 图片像素按 0.1mm/px 折算（约 300px → 30mm），保证印章显示尺寸合理
+    double width = Math.Round(pxW * 0.1, 1);
+    double height = Math.Round(pxH * 0.1, 1);
+
+    var property = new V4.SES_ESPropertyInfo()
+        .SetType(new DerInteger(1))
+        .SetName(new DerUtf8String("演示合同专用章"))
+        .SetCertListType(V4.SES_ESPropertyInfo.CertListType)
+        .SetCertList(new V4.SES_CertList(new V4.CertInfoList().Add(new DerOctetString(cert.GetEncoded()))))
+        .SetCreateDate(new DerGeneralizedTime("20260101000000Z"))
+        .SetValidStart(new DerGeneralizedTime("20260101000000Z"))
+        .SetValidEnd(new DerGeneralizedTime("20270101000000Z"));
+
+    var sealInfo = new V4.SES_SealInfo()
+        .SetHeader(new V1.SES_Header().SetVersion(4).SetVid("INVOICE-DEMO"))
+        .SetEsID("ES-INVOICE-001")
+        .SetProperty(property)
+        .SetPicture(new V1.SES_ESPictrueInfo().SetType("PNG").SetData(png).SetWidth(new DerInteger((int)Math.Round(width))).SetHeight(new DerInteger((int)Math.Round(height))));
+
+    byte[] tbs = sealInfo.GetEncoded();
+    var signer = new SM2Signer();
+    signer.Init(true, priv);
+    signer.BlockUpdate(tbs, 0, tbs.Length);
+    byte[] sig = signer.GenerateSignature();
+
+    return new V4.SESeal(sealInfo, new DerOctetString(cert.GetEncoded()), GMObjectIdentifiers.sm2sign_with_sm3,
+        new DerBitString(sig));
+}
+
+/// <summary>发票版式绘制器：全部使用外部字体。</summary>
+internal sealed class InvoiceDrawer : IDrawer
+{
+    private readonly string _body;
+    private readonly string _title;
+
+    public InvoiceDrawer(string bodyFontPath, string titleFontPath)
+    {
+        _body = bodyFontPath;
+        _title = titleFontPath;
+    }
+
+    public void Draw(DrawContext ctx)
+    {
+        ctx.AddFont("发票仿宋", _body);
+        ctx.AddFont("发票标题", _title);
+
+        // 标题
+        ctx.Font = "9mm 发票标题";
+        ctx.FillStyle = "#1A1A1A";
+        ctx.FillText("电子发票（普通发票）", 46, 12);
+
+        // 头部信息
+        ctx.Font = "4mm 发票仿宋";
+        ctx.FillText("发票代码：044001900111", 0, 24);
+        ctx.FillText("发票号码：12345678", 62, 24);
+        ctx.FillText("开票日期：2026年10月22日", 122, 24);
+
+        HLine(ctx, 0, 27, 170);
+
+        // 购买方 / 销售方
+        ctx.FillText("购买方", 0, 34);
+        ctx.FillText("名称：大庆某某科技有限公司", 14, 34);
+        ctx.FillText("纳税人识别号：91230600MA1XXXXXXX", 14, 40);
+
+        ctx.FillText("销售方", 0, 50);
+        ctx.FillText("名称：哈尔滨某某信息技术有限公司", 14, 50);
+        ctx.FillText("纳税人识别号：91230100MA2YYYYYYY", 14, 56);
+
+        HLine(ctx, 0, 60, 170);
+
+        // 明细表
+        double top = 60, rowH = 9;
+        double[] cols = { 0, 12, 66, 92, 112, 132, 152, 170 };
+        string[] header = { "序号", "项目名称", "规格", "数量", "单价", "金额", "税率", "税额" };
+        string[][] rows =
+        {
+            new[] { "1", "技术服务费", "项", "1", "5000.00", "5000.00", "6%", "300.00" },
+            new[] { "2", "软件维护费", "项", "1", "2000.00", "2000.00", "6%", "120.00" },
+            new[] { "3", "现场实施费", "项", "1", "800.00", "800.00", "6%", "48.00" },
+        };
+
+        // 表头底色
+        ctx.FillStyle = "#F2F2F2";
+        ctx.FillRect(cols[0], top, 170, rowH);
+
+        ctx.FillStyle = "#1A1A1A";
+        for (int c = 0; c < header.Length; c++)
+            ctx.FillText(header[c], cols[c] + 1.5, top + 6);
+
+        for (int r = 0; r < rows.Length; r++)
+        {
+            double y = top + rowH * (r + 1);
+            for (int c = 0; c < rows[r].Length; c++)
+                ctx.FillText(rows[r][c], cols[c] + 1.5, y + 6);
+        }
+
+        // 网格线
+        double bottom = top + rowH * (rows.Length + 1);
+        ctx.StrokeStyle = "#7F7F7F";
+        for (int c = 0; c < cols.Length; c++) VLine(ctx, cols[c], top, bottom - top);
+        for (int r = 0; r <= rows.Length + 1; r++) HLine(ctx, cols[0], top + rowH * r, 170, "#7F7F7F");
+
+        // 合计
+        ctx.StrokeStyle = "#1A1A1A";
+        ctx.FillText("合计金额：￥7800.00", 96, bottom + 10);
+        ctx.FillText("税额：￥468.00", 96, bottom + 17);
+        ctx.FillText("价税合计（大写）：捌仟贰佰陆拾捌圆整", 0, bottom + 10);
+        ctx.FillText("（小写）￥8268.00", 96, bottom + 24);
+
+        HLine(ctx, 0, bottom + 30, 170);
+
+        // 备注与落款
+        ctx.Font = "3.6mm 发票仿宋";
+        ctx.FillText("备注：本发票为版式技术演示数据，不具备任何报销、入账或税务效力。", 0, bottom + 38);
+        ctx.FillText("收款人：张三", 0, bottom + 50);
+        ctx.FillText("复核：李四", 60, bottom + 50);
+        ctx.FillText("开票人：王五", 120, bottom + 50);
+    }
+
+    private static void HLine(DrawContext ctx, double x, double y, double w, string color = "#BFBFBF")
+    {
+        ctx.StrokeStyle = color;
+        ctx.BeginPath().MoveTo(x, y).LineTo(x + w, y).Stroke();
+    }
+
+    private static void VLine(DrawContext ctx, double x, double y, double h)
+    {
+        ctx.BeginPath().MoveTo(x, y).LineTo(x, y + h).Stroke();
+    }
+}

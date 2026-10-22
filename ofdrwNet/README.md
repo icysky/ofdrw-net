@@ -162,6 +162,24 @@ dotnet run --project tools\Stress -c Release -- 500 --convert
 `TestData/real-*.ofd` 来自 ofdrw 测试资源（`helloworld`/`namespace_no_std`/`signedFile`/`allprotected`），
 `RealSampleConversionTests` 验证：转换后页数不变、`DocType=OFD-A`、签名类违规消失、文档可正常读取。
 
+### 发票演示（自定义字体 + 双行水印 + 印章图片 + 转换）
+
+```powershell
+dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
+```
+
+依赖本机资源（可用参数覆盖）：
+- 字体：`--font-dir`（默认 `E:\NewProjects\大庆\backend\bin\ManualRun\fonts`）
+- 印章图：`--seal`（默认 `...\印章\stamp.png`）
+
+产物（`out\invoice\`）：
+- `invoice-plain.ofd`：排版结果（仿宋正文 + 方正小标宋标题，字体随文嵌入）
+- `invoice-watermark.ofd`：45° 全屏双行水印
+- `invoice-sealed.ofd`：SES V4 电子签章（印章图片来自本机）
+- `invoice-ofda.ofd`：转换为 OFD-A（签章被移除）
+
+> 水印文本支持 `\n` 分行：`WatermarkDrawer` 会按行高逐行绘制，平铺点数 × 行数 = TextCode 数。
+
 ## 与 Java 版本的对拍
 
 仓库内置 `tools/javaprobe/Probe.java`：用 Maven 构建的 ofdrw（JDK 21）生成同场景产物，导出结构签名作为基线

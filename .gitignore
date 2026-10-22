@@ -49,3 +49,7 @@ tools/*/obj/
 
 tools/Stress/bin/
 tools/Stress/obj/
+
+tools/InvoiceDemo/bin/
+tools/InvoiceDemo/obj/
+out/

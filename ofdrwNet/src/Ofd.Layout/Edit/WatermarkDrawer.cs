@@ -72,7 +72,11 @@ public class WatermarkDrawer : IDrawer
         double width = boundary.Width;
         double height = boundary.Height;
 
+        // 支持多行水印：按 \n 分行，逐行按行高错位绘制（Java 原实现仅单行）
+        var lines = _value.Replace("\r\n", "\n").Split('\n');
+
         var metrics = ctx.MeasureText(_value);
+        double lineHeight = metrics.FontSize ?? 0;
 
         // 防零步长死循环：间距 <= 0 时无法推进，直接按单次绘制处理
         double stepX = _intervalX is > 0 ? _intervalX.Value : width;
@@ -88,7 +92,10 @@ public class WatermarkDrawer : IDrawer
                 ctx.SetGlobalAlpha(_globalAlpha);
                 ctx.Translate(x, y);
                 ctx.Rotate(_angle ?? 0);
-                ctx.FillText(_value, 0, metrics.FontSize ?? 0);
+
+                for (int i = 0; i < lines.Length; i++)
+                    ctx.FillText(lines[i], 0, (i + 1) * lineHeight);
+
                 ctx.Restore();
 
                 if (_debug) DebugBorder(ctx, metrics, x, y);
