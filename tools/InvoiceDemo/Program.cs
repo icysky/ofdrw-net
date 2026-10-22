@@ -22,7 +22,7 @@ using BcX509Certificate = Org.BouncyCastle.X509.X509Certificate;
 // 演示：自定义字体 + 双行全屏水印 + 真实印章图片签章 + OFD-A 转换
 // 用法：dotnet run --project tools/InvoiceDemo -c Release -- [--font-dir 目录] [--seal 图片] [--out 输出目录]
 
-string fontDir = @"E:\NewProjects\大庆\backend\bin\ManualRun\fonts";
+string fontDir = @"E:\NewProjects\大庆\backend\fonts";
 string sealPath = @"E:\NewProjects\大庆\backend\bin\ManualRun\印章\stamp.png";
 string outDir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "out");
 bool ride = false;
@@ -30,6 +30,9 @@ double sealAlpha = 0.7d;
 int sealType = 4;
 bool flatten = false;
 double wmFontSize = 4.5d;
+bool subset = true;
+string? bodyFontOverride = null;
+string? titleFontOverride = null;
 double wmIntervalX = 62d;
 double wmIntervalY = 40d;
 for (int i = 0; i < args.Length - 1; i++)
@@ -39,6 +42,9 @@ for (int i = 0; i < args.Length - 1; i++)
     else if (args[i] == "--out") outDir = args[i + 1];
     else if (args[i] == "--ride") ride = true;
     else if (args[i] == "--flatten") flatten = true;
+    else if (args[i] == "--body-font" && i + 1 < args.Length) bodyFontOverride = args[++i];
+    else if (args[i] == "--title-font" && i + 1 < args.Length) titleFontOverride = args[++i];
+    else if (args[i] == "--no-subset") subset = false;
     else if (args[i] == "--seal-type" && i + 1 < args.Length)
         sealType = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
     else if (args[i] == "--wm-font-size" && i + 1 < args.Length)
@@ -54,8 +60,8 @@ for (int i = 0; i < args.Length - 1; i++)
 outDir = Path.GetFullPath(outDir);
 Directory.CreateDirectory(outDir);
 
-string bodyFontPath = Path.Combine(fontDir, "仿宋_GB2312.ttf");
-string titleFontPath = Path.Combine(fontDir, "方正小标宋简体.ttf");
+string bodyFontPath = bodyFontOverride ?? Path.Combine(fontDir, "NotoSansSC-Medium.ttf");
+string titleFontPath = titleFontOverride ?? Path.Combine(fontDir, "NotoSansSC-Bold.ttf");
 
 Console.WriteLine($"font dir : {fontDir}");
 Console.WriteLine($"body font: {Path.GetFileName(bodyFontPath)} 存在={File.Exists(bodyFontPath)}");
@@ -68,17 +74,26 @@ if (ride) return RunRideDemo(bodyFontPath, sealPath, outDir, sealAlpha, flatten,
 
 const string BodyFont = "发票仿宋";
 const string TitleFont = "发票标题";
+const string WatermarkText = "####-####-####-####-####授权无效\n请联系供应商或开发商获取授权";
 
 try
 {
     // 1) 排版生成发票
     string plain = Path.Combine(outDir, "invoice-plain.ofd");
-    using (var doc = new OFDDoc(plain))
+
+    // 两遍排版：第一遍用原始字体确定「实际用到的字符」，再子集化字体后重排，
+    // 避免把 12~16MB 的完整中文字体整包嵌入（单份发票会膨胀到 28MB）。
+    if (subset)
     {
-        // A4 默认页边距 31.7/25.4 → 版心仅 146.6mm 宽；改 15mm 后版心 180×267，容纳 170mm 画布
-        doc.SetDefaultPageLayout(PageLayout.A4().SetMargin(15));
-        doc.Add(new Canvas(170, 240, new InvoiceDrawer(bodyFontPath, titleFontPath)));
+        BuildPlain(plain, bodyFontPath, titleFontPath);
+
+        string charset = CollectChars(plain) + WatermarkText + " 0123456789-—￥¥";
+        Console.WriteLine($"   收集字符 {charset.Distinct().Count()} 个，开始字体子集化 ...");
+
+        (bodyFontPath, titleFontPath) = PrepareSubsets(outDir, bodyFontPath, titleFontPath, charset);
     }
+
+    BuildPlain(plain, bodyFontPath, titleFontPath);
     Console.WriteLine($"1) 生成: {plain} ({new FileInfo(plain).Length / 1024} KB)");
 
     // 2) 双行 45° 全屏水印
@@ -87,7 +102,7 @@ try
     using (var doc = new OFDDoc(reader, watermarked))
     {
         var wm = new Watermark(PageLayout.A4())
-            .SetValue("####-####-####-####-####授权无效\n请联系供应商或开发商获取授权")
+            .SetValue(WatermarkText)
             .SetFont(BodyFont, bodyFontPath)
             .SetFontSize(wmFontSize)
             .SetColor("#C00000")
@@ -258,6 +273,87 @@ static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, EC
 
     return new V4.SESeal(sealInfo, new DerOctetString(cert.GetEncoded()), GMObjectIdentifiers.sm2sign_with_sm3,
         new DerBitString(sig));
+}
+
+static void BuildPlain(string plainPath, string bodyFont, string titleFont)
+{
+    using var doc = new OFDDoc(plainPath);
+    // A4 默认页边距 31.7/25.4 → 版心仅 146.6mm 宽；改 15mm 后版心 180×267，容纳 170mm 画布
+    doc.SetDefaultPageLayout(PageLayout.A4().SetMargin(15));
+    doc.Add(new Canvas(170, 240, new InvoiceDrawer(bodyFont, titleFont)));
+}
+
+/// <summary>从已排版文档的 Content.xml 中收集实际渲染的全部字符。</summary>
+static string CollectChars(string ofdPath)
+{
+    var sb = new System.Text.StringBuilder();
+    using var zip = System.IO.Compression.ZipFile.OpenRead(ofdPath);
+    foreach (var entry in zip.Entries.Where(e => e.FullName.Contains("Content.xml")))
+    {
+        using var stream = entry.Open();
+        using var reader = new StreamReader(stream);
+        string xml = reader.ReadToEnd();
+        foreach (System.Text.RegularExpressions.Match m in
+                 System.Text.RegularExpressions.Regex.Matches(xml, "<ofd:TextCode[^>]*>([^<]*)</ofd:TextCode>"))
+        {
+            sb.Append(m.Groups[1].Value);
+        }
+    }
+
+    return sb.ToString();
+}
+
+/// <summary>用 fontTools 子集化两套字体；失败时回退到原字体。</summary>
+static (string Body, string Title) PrepareSubsets(string outDir, string bodySrc, string titleSrc, string charset)
+{
+    string dir = Path.Combine(outDir, "fonts");
+    Directory.CreateDirectory(dir);
+
+    string charFile = Path.Combine(dir, "charset.txt");
+    File.WriteAllText(charFile, new string(charset.Distinct().ToArray()), new System.Text.UTF8Encoding(false));
+
+    string bodyOut = Path.Combine(dir, "body-subset.ttf");
+    string titleOut = Path.Combine(dir, "title-subset.ttf");
+
+    try
+    {
+        SubsetOne(bodySrc, charFile, bodyOut);
+        SubsetOne(titleSrc, charFile, titleOut);
+
+        Console.WriteLine($"   子集字体: body={new FileInfo(bodyOut).Length / 1024} KB, title={new FileInfo(titleOut).Length / 1024} KB");
+        return (bodyOut, titleOut);
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine("   [警告] 字体子集化失败，回退整包嵌入: " + ex.Message);
+        return (bodySrc, titleSrc);
+    }
+}
+
+static void SubsetOne(string src, string charFile, string dst)
+{
+    var psi = new ProcessStartInfo("python")
+    {
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
+        UseShellExecute = false,
+    };
+    psi.ArgumentList.Add("-m");
+    psi.ArgumentList.Add("fontTools.subset");
+    psi.ArgumentList.Add(src);
+    psi.ArgumentList.Add("--text-file=" + charFile);
+    psi.ArgumentList.Add("--output-file=" + dst);
+    psi.ArgumentList.Add("--layout-features=*");
+    psi.ArgumentList.Add("--glyph-names");
+    psi.ArgumentList.Add("--symbol-cmap");
+    psi.ArgumentList.Add("--legacy-cmap");
+    psi.ArgumentList.Add("--notdef-glyph");
+    psi.ArgumentList.Add("--recommended-glyphs");
+
+    using var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 python");
+    string err = proc.StandardError.ReadToEnd();
+    proc.WaitForExit(120000);
+    if (proc.ExitCode != 0) throw new InvalidOperationException(err);
 }
 
 static int RunRideDemo(string bodyFontPath, string sealPath, string outDir, double sealAlpha, bool flatten, int sealType)

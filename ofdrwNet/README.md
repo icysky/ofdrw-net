@@ -188,6 +188,39 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 3. 印章图片能被阅读器解码：**PNG 带 alpha 可用**（实测数科正常显示），
    若目标阅读器不认 alpha，再用 `--flatten` 转成不透明 RGB 兜底
 
+### 字体选型与子集化
+
+默认字体为 **Noto Sans SC**（正文 `NotoSansSC-Medium.ttf`、标题 `NotoSansSC-Bold.ttf`，取自
+`E:\NewProjects\大庆\backend\fonts`）。选它的理由（`tools/fonts/inspect_font.py` 实测）：
+
+| 字体 | 字形数 | 关键字符缺失（`¥ € ㎡ ㎥ ℉ 𠮷 龘 犇 垚` 等） |
+|---|---:|---|
+| **NotoSansSC-Medium** | 57,571 | **0** |
+| **NotoSansSC-Bold** | 50,230 | **0** |
+| 仿宋_GB2312 | 7,541 | 9 |
+| 方正小标宋简体 | 7,701 | 9 |
+
+**体积问题与解法**：Noto 整包 12.7 MB / 15.8 MB，直接内嵌会让单份发票接近 28 MB。
+`tools/InvoiceDemo` 默认启用**两遍排版 + 字体子集化**：
+
+1. 第一遍用原字体排版，从产物 `Content.xml` 收集**实际用到的字符**（并叠加水印文本与常用符号）
+2. 调 `python -m fontTools.subset`（需 `pip install fonttools`）生成子集字体
+3. 第二遍用子集字体重排并嵌入
+
+实测（发票演示）：
+
+| 项 | 整包嵌入 | 子集化后 |
+|---|---|---|
+| body 字体 | 12.7 MB | **25 KB** |
+| title 字体 | 15.8 MB | **30 KB** |
+| `invoice-plain.ofd` | ~28 MB（估算） | **44 KB** |
+
+相关参数：`--body-font <ttf>`、`--title-font <ttf>`、`--no-subset`（关闭子集化）；
+字体检查：`python tools\fonts\inspect_font.py <字体.ttf> [...]`。
+
+> 生产环境注意：子集化依赖 Python + fonttools；若不可用会自动回退到整包嵌入并打印警告，
+> 此时请改用体积较小的字体（如仿宋）或预先生成子集字体文件。
+
 ### 印章类型（`SES_ESPropertyInfo.type`）取值与用法
 
 `Seal.esl` 中的 `eSealInfo.property.type` 是 ASN.1 INTEGER，**只声明印章用途**：
@@ -230,7 +263,8 @@ dotnet run --project tools\InvoiceDemo -c Release -- --seal-type 1   # 单位公
 **改这个值的影响范围**：印章自签名、文档签名值、验签结果**都不变**，
 唯一变化是阅读器属性面板里的类型展示。因此不必为了让验签通过而调整它。
 
-可选参数：`--seal <图片>`、`--font-dir <目录>`、`--out <目录>`、`--seal-alpha <0~1>`（按比例调淡印章 alpha）、
+可选参数：`--seal <图片>`、`--font-dir <目录>`、`--body-font/--title-font <ttf>`、`--no-subset`、
+`--out <目录>`、`--seal-alpha <0~1>`（按比例调淡印章 alpha）、
 `--flatten`（铺白底输出 RGB）、`--wm-font-size <mm>`、`--wm-interval-x/y <mm>`、
 `--seal-type <n>`（印章类型，默认 4）、`--ride`（3 页合同骑缝章）。
 默认：印章 alpha 0.70、水印 4.5mm、间距 62×40mm（45 个平铺点/页）。
