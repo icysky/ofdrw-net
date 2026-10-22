@@ -36,6 +36,13 @@ public class Probe {
         try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(report, StandardCharsets.UTF_8))) {
             w.print(signature(layoutOfd));
 
+            // 场景 4：水印（分页注释平铺）→ 结构签名
+            Path wmOfd = outDir.resolve("java-watermark.ofd");
+            buildWatermarkDocument(layoutOfd, wmOfd);
+            w.println();
+            w.println("### watermark");
+            w.print(watermarkSignature(wmOfd));
+
             // 场景 3：注释（修改模式写入）→ 注释结构签名
             Path annotOfd = outDir.resolve("java-annot.ofd");
             buildAnnotationDocument(layoutOfd, annotOfd);
@@ -129,6 +136,47 @@ public class Probe {
                 sb.append(prefix).append(".other ").append(block.getClass().getSimpleName()).append('\n');
             }
         }
+    }
+
+    private static void buildWatermarkDocument(Path src, Path out) throws Exception {
+        try (OFDReader reader = new OFDReader(src); OFDDoc doc = new OFDDoc(reader, out)) {
+            org.ofdrw.layout.edit.Watermark wm = new org.ofdrw.layout.edit.Watermark(org.ofdrw.layout.PageLayout.A4())
+                    .setValue("CONF")
+                    .setGlobalAlpha(0.2d)
+                    .setAngle(30d)
+                    .setIntervalX(40d)
+                    .setIntervalY(40d);
+            doc.addWatermark(wm);
+        }
+    }
+
+    private static String watermarkSignature(Path ofd) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        List<String> names = new ArrayList<>();
+        try (ZipFile zip = new ZipFile(ofd.toFile(), StandardCharsets.UTF_8)) {
+            Enumeration<? extends ZipEntry> e = zip.entries();
+            while (e.hasMoreElements()) {
+                String n = e.nextElement().getName();
+                if (n.contains("Annot")) names.add(n);
+            }
+        }
+        Collections.sort(names);
+        for (String n : names) sb.append("entry=").append(n).append('\n');
+
+        try (OFDReader reader = new OFDReader(ofd)) {
+            for (org.ofdrw.reader.model.AnnotionEntity entity : reader.getAnnotationEntities()) {
+                sb.append("page=").append(entity.getPageId())
+                        .append(" annots=").append(entity.getAnnots().size()).append('\n');
+                for (org.ofdrw.core.annotation.pageannot.Annot a : entity.getAnnots()) {
+                    int blocks = a.getAppearance() == null ? 0 : a.getAppearance().getPageBlocks().size();
+                    sb.append("annot type=").append(a.getType())
+                            .append(" visible=").append(a.getVisible())
+                            .append(" blocks=").append(blocks)
+                            .append(" bnd=").append(box(a.getAppearance() == null ? null : a.getAppearance().getBoundary())).append('\n');
+                }
+            }
+        }
+        return sb.toString();
     }
 
     private static void buildAnnotationDocument(Path src, Path out) throws Exception {

@@ -279,6 +279,74 @@ public class LayoutArchiveGoldenTests : IDisposable
         return sb.ToString();
     }
 
+    /// <summary>注释条目 + 每个注释的类型/可见性/外观块数/边界（用于水印对拍）。</summary>
+    private static string AnnotationSummary(string ofd)
+    {
+        var sb = new StringBuilder();
+
+        using (var zip = ZipFile.OpenRead(ofd))
+        {
+            foreach (var name in zip.Entries.Select(e => e.FullName)
+                         .Where(n => n.Contains("Annot"))
+                         .OrderBy(n => n, StringComparer.Ordinal))
+            {
+                sb.Append("entry=").Append(name).Append('\n');
+            }
+        }
+
+        using var reader = new OFDReader(ofd);
+        foreach (var entity in reader.GetAnnotationEntities())
+        {
+            var annots = entity.GetAnnots();
+            sb.Append("page=").Append(entity.GetPageId())
+                .Append(" annots=").Append(annots.Count).Append('\n');
+
+            foreach (var annot in annots)
+            {
+                var appearance = annot.GetAppearance();
+                sb.Append("annot type=").Append(annot.GetType())
+                    .Append(" visible=").Append(annot.GetVisible() ? "true" : "false")
+                    .Append(" blocks=").Append(appearance?.GetPageBlocks().Count ?? 0)
+                    .Append(" bnd=").Append(Box(appearance?.GetBoundary()))
+                    .Append('\n');
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    [Fact]
+    public void Watermark_matches_java_baseline()
+    {
+        string baseDoc = Path.Combine(_root, "wm-base.ofd");
+        using (var doc = new OFDDoc(baseDoc)) doc.Add(new Paragraph("wm", 5));
+
+        string withWatermark = Path.Combine(_root, "wm-out.ofd");
+        using (var reader = new OFDReader(baseDoc))
+        using (var doc = new OFDDoc(reader, withWatermark))
+        {
+            var wm = new Ofd.Layout.Edit.Watermark(PageLayout.A4())
+                .SetValue("CONF")
+                .SetGlobalAlpha(0.2)
+                .SetAngle(30)
+                .SetIntervalX(40)
+                .SetIntervalY(40);
+
+            doc.AddWatermark(wm);
+        }
+
+        string baselinePath = Path.Combine(AppContext.BaseDirectory, "TestData", "java-watermark-golden.txt");
+        Assert.True(File.Exists(baselinePath), "缺少 Java 水印基线: " + baselinePath);
+
+        string expected = string.Join("\n",
+            File.ReadAllLines(baselinePath, Encoding.UTF8)
+                .Where(l => !l.StartsWith('#'))
+                .Select(l => l.TrimEnd())
+                .Where(l => l.Length > 0));
+
+        Assert.Equal(Lines(expected), Lines(AnnotationSummary(withWatermark)));
+    }
+
     [Fact]
     public void Annotation_matches_java_baseline()
     {
