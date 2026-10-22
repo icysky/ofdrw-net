@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO.Compression;
 using Ofd.Core.BasicStructure.Ofd;
 using Ofd.Core.BasicType;
@@ -221,8 +221,9 @@ public class OFDDir : VirtualContainer
     private void ZipDir(string workDirPath, string dir, ZipArchive zip)
     {
         var entries = Directory.GetFileSystemEntries(workDirPath);
-        if (entries.Length == 0)
-            throw new InvalidOperationException("目录中没有任何文件无法打包");
+        // 空目录直接跳过：资源迁移/合并后可能残留空目录（如 Res/），
+        // 原实现直接抛异常会让整个打包失败（Java 原版同样问题）。
+        if (entries.Length == 0) return;
 
         // 与 Java Files.list 顺序一致：先文件系统枚举次序（NTFS 为字典序）
         foreach (var f in entries)

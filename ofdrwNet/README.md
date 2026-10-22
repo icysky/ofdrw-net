@@ -190,8 +190,19 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 
 ### 字体选型与子集化
 
-默认字体为 **Noto Sans SC**（正文 `NotoSansSC-Medium.ttf`、标题 `NotoSansSC-Bold.ttf`，取自
-`E:\NewProjects\大庆\backend\fonts`）。选它的理由（`tools/fonts/inspect_font.py` 实测）：
+**默认字体（库级）**：`Font.GetDefault()` 返回随包分发的 **Noto Sans SC 子集（GBK 档，Medium）**，
+即所有排版元素在未显式指定字体时都会使用它并**内嵌字体文件**——跨机器排版确定性，且满足
+OFD-A 的「字体必须嵌入」要求。仅当内置字体文件缺失时才回退到系统宋体。
+
+```csharp
+// 想换成更小的 GB2312 档（缺 龘/犇/垚 等），在应用启动时设置一次
+Ofd.Font.BundledFonts.DefaultTier = Ofd.Font.BundledFontTier.Gb2312;
+```
+
+**全程不依赖 Python**：内置字体随 NuGet/输出目录分发（`Assets/Noto`），动态子集化（`--subset`）
+只是可选的体积优化，生产与开发都可以不用。
+
+选 Noto 的理由（`tools/fonts/inspect_font.py` 实测）：
 
 | 字体 | 字形数 | 关键字符缺失（`¥ € ㎡ ㎥ ℉ 𠮷 龘 犇 垚` 等） |
 |---|---:|---|

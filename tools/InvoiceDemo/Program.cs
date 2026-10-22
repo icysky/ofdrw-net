@@ -30,8 +30,8 @@ double sealAlpha = 0.7d;
 int sealType = 4;
 bool flatten = false;
 double wmFontSize = 4.5d;
-bool subset = true;
-bool bundled = false;
+bool subset = false;
+bool bundled = true;
 var bundledTier = Ofd.Font.BundledFontTier.Gb2312;
 string? bodyFontOverride = null;
 string? titleFontOverride = null;
@@ -47,6 +47,7 @@ for (int i = 0; i < args.Length - 1; i++)
     else if (args[i] == "--body-font" && i + 1 < args.Length) bodyFontOverride = args[++i];
     else if (args[i] == "--title-font" && i + 1 < args.Length) titleFontOverride = args[++i];
     else if (args[i] == "--no-subset") subset = false;
+    else if (args[i] == "--subset") subset = true;
     else if (args[i] == "--bundled")
     {
         bundled = true;
@@ -78,9 +79,11 @@ Console.WriteLine($"seal     : {sealPath} 存在={File.Exists(sealPath)}");
 if (!File.Exists(bodyFontPath) || !File.Exists(titleFontPath) || !File.Exists(sealPath))
     return 2;
 
+if (subset) bundled = false;  // 动态子集化走原始字体，不用内置子集
+
 if (bundled)
 {
-    // 使用随包子集（gb2312 约 4MB/份、gbk 约 12MB/份；无需 Python）
+    // 默认使用随包子集（无需 Python）：body/title 均可被 --body-font/--title-font 覆盖
     string? b = Ofd.Font.BundledFonts.ResolvePath(Ofd.Font.BundledFontWeight.Medium, bundledTier);
     string? t = Ofd.Font.BundledFonts.ResolvePath(Ofd.Font.BundledFontWeight.Bold, bundledTier);
     if (b == null || t == null)
@@ -89,9 +92,8 @@ if (bundled)
         return 2;
     }
 
-    bodyFontPath = b;
-    titleFontPath = t;
-    subset = false;
+    bodyFontPath = bodyFontOverride ?? b;
+    titleFontPath = titleFontOverride ?? t;
 }
 
 if (ride) return RunRideDemo(bodyFontPath, sealPath, outDir, sealAlpha, flatten, sealType);

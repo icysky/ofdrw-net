@@ -391,7 +391,8 @@ public class LayoutArchiveGoldenTests : IDisposable
     public void Encryption_matches_java_baseline()
     {
         string plain = Path.Combine(_root, "enc-src.ofd");
-        using (var doc = new OFDDoc(plain)) doc.Add(new Paragraph("enc", 5));
+        using (var doc = new OFDDoc(plain))
+            doc.Add(new Paragraph("enc", 5).SetDefaultFont(Ofd.Font.FontName.TimesNewRoman.Font(), true));
 
         string encrypted = Path.Combine(_root, "enc-out.ofd");
         using (var encryptor = new Ofd.Crypto.OFDEncryptor(plain, encrypted))
@@ -452,7 +453,8 @@ public class LayoutArchiveGoldenTests : IDisposable
     public void Seal_matches_java_baseline()
     {
         string plain = Path.Combine(_root, "seal-src.ofd");
-        using (var doc = new OFDDoc(plain)) doc.Add(new Paragraph("seal", 5));
+        using (var doc = new OFDDoc(plain))
+            doc.Add(new Paragraph("seal", 5).SetDefaultFont(Ofd.Font.FontName.TimesNewRoman.Font(), true));
 
         var (priv, cert) = Ofd.Tests.Sign.SignTestKit.NewSm2Cert();
         var seal = Ofd.Tests.Sign.SignTests.BuildSealV4(cert, priv);
@@ -480,7 +482,8 @@ public class LayoutArchiveGoldenTests : IDisposable
     public void Signature_matches_java_baseline()
     {
         string plain = Path.Combine(_root, "sig-src.ofd");
-        using (var doc = new OFDDoc(plain)) doc.Add(new Paragraph("sig", 5));
+        using (var doc = new OFDDoc(plain))
+            doc.Add(new Paragraph("sig", 5).SetDefaultFont(Ofd.Font.FontName.TimesNewRoman.Font(), true));
 
         var (priv, cert) = Ofd.Tests.Sign.SignTestKit.NewSm2Cert();
 

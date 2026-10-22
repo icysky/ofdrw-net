@@ -1,4 +1,4 @@
-namespace Ofd.Font;
+﻿namespace Ofd.Font;
 
 /// <summary>内置字体字重。</summary>
 public enum BundledFontWeight
@@ -46,6 +46,16 @@ public static class BundledFonts
 {
     /// <summary>字体所在子目录（相对输出目录）。</summary>
     public const string RelativeDir = "Assets/Noto";
+
+    /// <summary>
+    /// 默认档位（<see cref="Font.GetDefault"/> 使用）。
+    /// <para>默认 GBK：覆盖 21003 汉字（含 龘/犇/垚 等常见生僻字）；
+    /// 若对文件体积敏感，可在应用启动时改为 <see cref="BundledFontTier.Gb2312"/>。</para>
+    /// </summary>
+    public static BundledFontTier DefaultTier { get; set; } = BundledFontTier.Gbk;
+
+    /// <summary>加载默认正文字体（内置 Noto 子集）；缺失时返回 null。</summary>
+    public static Font? LoadDefault() => Load(BundledFontWeight.Medium, DefaultTier);
 
     /// <summary>解析内置字体文件路径；不存在返回 null。</summary>
     public static string? ResolvePath(BundledFontWeight weight, BundledFontTier tier)

@@ -185,10 +185,17 @@ public class OFDArchiveConverter
 
             if (refPath.StartsWith('/')) refPath = refPath[1..];
 
-            string resolved;
+            // 候选路径（按优先级）：
+            //   ① 引用文件所在目录（Document.xml 的 BaseLoc 等）
+            //   ② 其下的 Res 子目录（FontFile / MediaFile 相对 Res 目录，
+            //      如 PublicRes.xml 中的 <ofd:FontFile>xxx.ttf</ofd:FontFile> → Doc_0/Res/xxx.ttf）
+            //   ③ 包根（部分实现写法）
+            var pathCandidates = new List<string>();
             try
             {
-                resolved = Path.GetFullPath(Path.Combine(baseDir, refPath));
+                pathCandidates.Add(Path.GetFullPath(Path.Combine(baseDir, refPath)));
+                pathCandidates.Add(Path.GetFullPath(Path.Combine(baseDir, "Res", refPath)));
+                if (!refPath.StartsWith('/')) pathCandidates.Add(Path.GetFullPath(Path.Combine(rootDir, refPath)));
             }
             catch (Exception)
             {
@@ -196,8 +203,18 @@ public class OFDArchiveConverter
             }
 
             // 安全检查：必须位于包内且存在
-            if (!resolved.StartsWith(Path.GetFullPath(rootDir), StringComparison.OrdinalIgnoreCase)) continue;
-            if (!File.Exists(resolved)) continue;
+            string? resolved = null;
+            string rootFull = Path.GetFullPath(rootDir);
+            foreach (var candidate in pathCandidates)
+            {
+                if (!candidate.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!File.Exists(candidate)) continue;
+
+                resolved = candidate;
+                break;
+            }
+
+            if (resolved == null) continue;
 
             if (resolved.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
                 DfsCollect(resolved, rootDir, visited, reachable);

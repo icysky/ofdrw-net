@@ -1,4 +1,4 @@
-using SkiaSharp;
+﻿using SkiaSharp;
 
 namespace Ofd.Font;
 
@@ -27,7 +27,12 @@ public class Font
     private bool _embeddable = true;
 
     /// <summary>默认字体（宋体）。</summary>
-    public static Font GetDefault() => FontName.SimSun.Font();
+    /// <summary>
+    /// 默认字体：优先使用随包分发的 Noto Sans SC 子集（内嵌、跨环境确定性，
+    /// 覆盖 GBK 全部汉字），仅在内置字体缺失时回退到系统宋体。
+    /// </summary>
+    public static Font GetDefault() =>
+        BundledFonts.LoadDefault() ?? FontName.SimSun.Font();
 
     public Font(string name, string familyName)
     {

@@ -1,5 +1,6 @@
 ﻿using Ofd.Archive.Check;
 using Ofd.Archive.Check.Rule;
+using Ofd.Font;
 using Ofd.Layout;
 using Ofd.Layout.Element;
 using Ofd.Reader;
@@ -139,10 +140,23 @@ public class ArchiveCheckerTests : IDisposable
         }
     }
 
+    /// <summary>构造显式使用系统字体（未嵌入）的文档，用于触发 FONT_SUBSET 规则。</summary>
+    private string BuildDocWithSystemFont(string name = "sysfont.ofd")
+    {
+        string path = Path.Combine(_root, name);
+        using var doc = new OFDDoc(path);
+
+        // 显式把默认字体替换为系统宋体（无字体文件 → 未嵌入）
+        doc.Add(new Paragraph("系统字体", 4).SetDefaultFont(FontName.SimSun.Font(), true));
+
+        return path;
+    }
+
     [Fact]
     public void Checker_runs_default_rules_and_sorts()
     {
-        string path = BuildDoc("check.ofd");
+        // 默认字体已改为随包 Noto 子集（内嵌）；这里显式用系统字体才能触发 FONT_SUBSET
+        string path = BuildDocWithSystemFont("check.ofd");
 
         var checker = new OFDArchiveChecker();
         var violations = checker.Check(path);
@@ -159,11 +173,11 @@ public class ArchiveCheckerTests : IDisposable
     [Fact]
     public void Font_subset_rule_reports_unembedded_font()
     {
-        string path = BuildDoc("font.ofd");
+        string path = BuildDocWithSystemFont("font.ofd");
         using var reader = new OFDReader(path);
         var violations = new FontSubsetRule().Check(reader, reader.GetOFDDir());
 
-        // 宋体为系统字体、未嵌入 → 应报告
+        // 显式使用系统字体、未嵌入 → 应报告
         Assert.NotEmpty(violations);
         Assert.All(violations, v => Assert.Equal(ArchiveViolation.Severity.Error, v.GetSeverity()));
         Assert.Contains(violations, v => v.GetDescription().Contains("未嵌入字型文件"));
