@@ -79,8 +79,9 @@ if (!File.Exists(bodyFontPath) || !File.Exists(titleFontPath) || !File.Exists(se
 
 if (ride) return RunRideDemo(bodyFontPath, sealPath, outDir, sealAlpha, flatten, sealType);
 
-const string BodyFont = "发票仿宋";
-const string TitleFont = "发票标题";
+// 字体名按文件自动推导（避免把 Serif/Sans 都标成「发票仿宋」）
+string BodyFont = FontNames.Of(bodyFontPath);
+string TitleFont = FontNames.Of(titleFontPath, "Bold");
 const string WatermarkText = "####-####-####-####-####授权无效\n请联系供应商或开发商获取授权";
 
 try
@@ -419,30 +420,45 @@ static int RunRideDemo(string bodyFontPath, string sealPath, string outDir, doub
     }
 }
 
+/// <summary>按字体文件推导 OFD FontName（可变字体/不同字重也能区分）。</summary>
+internal static class FontNames
+{
+    public static string Of(string path, string suffix = "")
+    {
+        using var typeface = SKTypeface.FromFile(path);
+        string name = typeface?.FamilyName ?? Path.GetFileNameWithoutExtension(path);
+        return string.IsNullOrEmpty(suffix) ? name : name + " " + suffix;
+    }
+}
+
 /// <summary>发票版式绘制器：全部使用外部字体。</summary>
 internal sealed class InvoiceDrawer : IDrawer
 {
     private readonly string _body;
     private readonly string _title;
+    private readonly string _bodyName;
+    private readonly string _titleName;
 
     public InvoiceDrawer(string bodyFontPath, string titleFontPath)
     {
         _body = bodyFontPath;
         _title = titleFontPath;
+        _bodyName = FontNames.Of(bodyFontPath);
+        _titleName = FontNames.Of(titleFontPath, "Bold");
     }
 
     public void Draw(DrawContext ctx)
     {
-        ctx.AddFont("发票仿宋", _body);
-        ctx.AddFont("发票标题", _title);
+        ctx.AddFont(_bodyName, _body);
+        ctx.AddFont(_titleName, _title);
 
         // 标题
-        ctx.Font = "9mm 发票标题";
+        ctx.Font = "9mm " + _titleName;
         ctx.FillStyle = "#1A1A1A";
         ctx.FillText("电子发票（普通发票）", 46, 12);
 
         // 头部信息
-        ctx.Font = "4mm 发票仿宋";
+        ctx.Font = "4mm " + _bodyName;
         ctx.FillText("发票代码：044001900111", 0, 24);
         ctx.FillText("发票号码：12345678", 62, 24);
         ctx.FillText("开票日期：2026年10月22日", 122, 24);
@@ -502,7 +518,7 @@ internal sealed class InvoiceDrawer : IDrawer
         HLine(ctx, 0, bottom + 30, 170);
 
         // 备注与落款
-        ctx.Font = "3.6mm 发票仿宋";
+        ctx.Font = "3.6mm " + _bodyName;
         ctx.FillText("备注：本发票为版式技术演示数据，不具备任何报销、入账或税务效力。", 0, bottom + 38);
         ctx.FillText("收款人：张三", 0, bottom + 50);
         ctx.FillText("复核：李四", 60, bottom + 50);
