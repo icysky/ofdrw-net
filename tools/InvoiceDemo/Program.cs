@@ -31,6 +31,8 @@ int sealType = 4;
 bool flatten = false;
 double wmFontSize = 4.5d;
 bool subset = true;
+bool bundled = false;
+var bundledTier = Ofd.Font.BundledFontTier.Gb2312;
 string? bodyFontOverride = null;
 string? titleFontOverride = null;
 double wmIntervalX = 62d;
@@ -45,6 +47,12 @@ for (int i = 0; i < args.Length - 1; i++)
     else if (args[i] == "--body-font" && i + 1 < args.Length) bodyFontOverride = args[++i];
     else if (args[i] == "--title-font" && i + 1 < args.Length) titleFontOverride = args[++i];
     else if (args[i] == "--no-subset") subset = false;
+    else if (args[i] == "--bundled")
+    {
+        bundled = true;
+        if (i + 1 < args.Length && (args[i + 1] == "gb2312" || args[i + 1] == "gbk"))
+            bundledTier = args[++i] == "gbk" ? Ofd.Font.BundledFontTier.Gbk : Ofd.Font.BundledFontTier.Gb2312;
+    }
     else if (args[i] == "--seal-type" && i + 1 < args.Length)
         sealType = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
     else if (args[i] == "--wm-font-size" && i + 1 < args.Length)
@@ -69,6 +77,22 @@ Console.WriteLine($"title    : {Path.GetFileName(titleFontPath)} 存在={File.Ex
 Console.WriteLine($"seal     : {sealPath} 存在={File.Exists(sealPath)}");
 if (!File.Exists(bodyFontPath) || !File.Exists(titleFontPath) || !File.Exists(sealPath))
     return 2;
+
+if (bundled)
+{
+    // 使用随包子集（gb2312 约 4MB/份、gbk 约 12MB/份；无需 Python）
+    string? b = Ofd.Font.BundledFonts.ResolvePath(Ofd.Font.BundledFontWeight.Medium, bundledTier);
+    string? t = Ofd.Font.BundledFonts.ResolvePath(Ofd.Font.BundledFontWeight.Bold, bundledTier);
+    if (b == null || t == null)
+    {
+        Console.WriteLine("未找到随包子集字体（Assets/Noto），可用 tools/fonts/make_subsets.py 生成");
+        return 2;
+    }
+
+    bodyFontPath = b;
+    titleFontPath = t;
+    subset = false;
+}
 
 if (ride) return RunRideDemo(bodyFontPath, sealPath, outDir, sealAlpha, flatten, sealType);
 
@@ -325,7 +349,17 @@ static (string Body, string Title) PrepareSubsets(string outDir, string bodySrc,
     }
     catch (Exception ex)
     {
-        Console.WriteLine("   [警告] 字体子集化失败，回退整包嵌入: " + ex.Message);
+        Console.WriteLine("   [警告] 字体子集化失败: " + ex.Message);
+
+        // 优先回退到随包 GBK 子集，避免整包嵌入 12~16MB 完整字体
+        string? b = Ofd.Font.BundledFonts.ResolvePath(Ofd.Font.BundledFontWeight.Medium, Ofd.Font.BundledFontTier.Gbk);
+        string? t = Ofd.Font.BundledFonts.ResolvePath(Ofd.Font.BundledFontWeight.Bold, Ofd.Font.BundledFontTier.Gbk);
+        if (b != null && t != null)
+        {
+            Console.WriteLine("   改用随包 GBK 子集字体");
+            return (b, t);
+        }
+
         return (bodySrc, titleSrc);
     }
 }

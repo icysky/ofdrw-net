@@ -218,6 +218,34 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 相关参数：`--body-font <ttf>`、`--title-font <ttf>`、`--no-subset`（关闭子集化）；
 字体检查：`python tools\fonts\inspect_font.py <字体.ttf> [...]`。
 
+**随包子集（免 Python 兜底）**：`src/Ofd.Font/Assets/Noto/` 内置两档 Noto 子集，构建时复制到
+输出目录 `Assets/Noto`，通过 `BundledFonts` 使用：
+
+| 档位 | 汉字数 | 字体体积（Medium/Bold） | 缺失示例 | 单份发票 `invoice-plain.ofd` |
+|---|---:|---:|---|---:|
+| `Gb2312` | 6,763 | 1.93 / 2.20 MB | `龘 犇 垚 𠮷` | 2.8 MB |
+| `Gbk` | 21,003 | 5.87 / 6.71 MB | `𠮷`（扩展 B 区） | 8.6 MB |
+| `Cjk`（按需生成） | BMP 全部 | 7.88 / 11.23 MB | `𠮷` | — |
+| `CjkExt`（按需生成） | BMP + 扩展 B | 8.51 / 13.48 MB | 无 | — |
+| **动态子集（默认）** | 仅实际用到的字 | 25 / 30 KB | 无 | **44 KB** |
+
+> **GB2312 不够用**：`龘`（U+9F98）、`犇`（U+7287）、`垚`（U+579A）都在 GBK 里但**不在 GB2312**；
+> `𠮷`（U+20BB7）连 GBK 都没有，只有 `CjkExt` 或完整 Noto 才覆盖。人名/地名用字多时请选 `Gbk` 及以上。
+
+```csharp
+// 代码中使用内置字体
+var font = BundledFonts.Load(BundledFontWeight.Medium, BundledFontTier.Gbk);
+// 或只取路径
+string? path = BundledFonts.ResolvePath(BundledFontWeight.Bold, BundledFontTier.Gb2312);
+```
+
+```powershell
+# 命令行：使用内置子集（无需 Python）
+dotnet run --project tools\InvoiceDemo -c Release -- --bundled gbk
+# 重新生成全部档位（含体积较大的 cjk / cjk-ext）
+python tools\fonts\make_subsets.py
+```
+
 > 生产环境注意：子集化依赖 Python + fonttools；若不可用会自动回退到整包嵌入并打印警告，
 > 此时请改用体积较小的字体（如仿宋）或预先生成子集字体文件。
 
