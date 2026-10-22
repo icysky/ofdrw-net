@@ -217,6 +217,10 @@ var bold = Ofd.Font.BuiltinFonts.NotoSerif(bold: true);
 | 字间间隙 | 0.26 ~ 0.77（不均） | **统一 0.48** |
 
 > 目前仅作用于画布文本（`DrawContext.FillText`），段落文本尚未覆盖。
+> **实测观感**：Noto Serif SC（比例字宽）> 仿宋默认 > 光学字距；光学字距仅作为可选手段保留。
+
+> **踩坑记录**：字体族含空格时（如 `4mm Noto Serif SC`），旧解析器从右取 token 导致字号回退为 1，
+> 表现为「字体非常小」。已改为从左扫描并支持带空格的字体族（`CanvasFontParsingTests` 锁定）。
 
 **为什么发票演示默认用 Noto Serif SC**：仿宋的 ASCII 是等宽 0.5em 设计（`advance=2.000mm`@4mm），
 而 `M` 的墨迹宽达 1.922mm → 紧跟数字时只剩 0.26mm 间隙，视觉上「字母挤在数字后面」。
