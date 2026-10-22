@@ -251,6 +251,42 @@ public class EndToEndTests : IDisposable
     }
 
     [Fact]
+    public void Archive_output_of_text_image_doc_is_readable()
+    {
+        // 文本 + 图像：同时产生 PublicRes 与 DocumentRes（Java 侧此场景转换产物仅剩 OFD.xml）
+        string png = Path.Combine(_root, "full.png");
+        using (var bmp = new SkiaSharp.SKBitmap(8, 8))
+        using (var img = SkiaSharp.SKImage.FromBitmap(bmp))
+        using (var data = img.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100))
+        using (var fs = File.Create(png))
+            data.SaveTo(fs);
+
+        string src = Path.Combine(_root, "full-src.ofd");
+        using (var doc = new OFDDoc(src))
+        {
+            doc.Add(new Paragraph("全文", 5));
+            doc.Add(new Ofd.Layout.Element.Img(20, 20, png));
+        }
+
+        string dst = Path.Combine(_root, "full-archived.ofd");
+        new OFDArchiveConverter().Convert(src, dst);
+
+        var entries = System.IO.Compression.ZipFile.OpenRead(dst).Entries
+            .Select(e => e.FullName).ToList();
+
+        Assert.Contains("Doc_0/Document.xml", entries);
+        Assert.Contains("Doc_0/Pages/Page_0/Content.xml", entries);
+        Assert.Contains("Doc_0/PublicRes.xml", entries);
+        Assert.Contains("Doc_0/DocumentRes.xml", entries);
+
+        // 产物可被正常读取（Java 侧同类场景产物仅剩 OFD.xml，Reader 直接报错）
+        using var reader = new OFDReader(dst);
+        Assert.Equal(1, reader.GetNumberOfPages());
+        Assert.Contains("全文", AllTexts(dst));
+        Assert.NotEmpty(reader.GetResMgt()!.GetMultiMedias());
+    }
+
+    [Fact]
     public void Full_chain_layout_sign_convert_merge()
     {
         // 1) 排版出包

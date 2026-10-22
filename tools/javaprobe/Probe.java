@@ -36,6 +36,30 @@ public class Probe {
         try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(report, StandardCharsets.UTF_8))) {
             w.print(signature(layoutOfd));
 
+            // 场景 7：文本+图像（PublicRes 与 DocumentRes 同时存在）→ 归档转换
+            Path fullOfd = outDir.resolve("java-full.ofd");
+            buildTextImageDocument(fullOfd, outDir);
+            Path fullArchived = outDir.resolve("java-full-archived.ofd");
+            w.println();
+            w.println("### archive-full");
+            try {
+                new OFDArchiveConverter().convert(fullOfd, fullArchived);
+                w.print(archiveSignature(fullArchived));
+            } catch (Exception e) {
+                w.print("FAILED " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                for (int k = 0; k < Math.min(4, e.getStackTrace().length); k++) {
+                    w.print(" | at " + e.getStackTrace()[k]);
+                }
+                Throwable cause = e.getCause();
+                if (cause != null) w.print(" | cause=" + cause.getClass().getSimpleName() + ": " + cause.getMessage());
+                if (java.nio.file.Files.exists(fullArchived)) {
+                    try (ZipFile z = new ZipFile(fullArchived.toFile())) {
+                        w.print(" | outputEntries=" + z.size());
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+
             // 场景 6：加密（口令）→ 加密包结构摘要
             Path encOfd = outDir.resolve("java-encrypted.ofd");
             buildEncryptedDocument(layoutOfd, encOfd);
@@ -150,6 +174,23 @@ public class Probe {
             } else {
                 sb.append(prefix).append(".other ").append(block.getClass().getSimpleName()).append('\n');
             }
+        }
+    }
+
+    private static void buildTextImageDocument(Path out, Path workDir) throws Exception {
+        java.awt.image.BufferedImage bi = new java.awt.image.BufferedImage(8, 8, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = bi.createGraphics();
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, 8, 8);
+        g.dispose();
+        Path png = workDir.resolve("full.png");
+        javax.imageio.ImageIO.write(bi, "PNG", png.toFile());
+
+        try (OFDDoc doc = new OFDDoc(out)) {
+            Paragraph p = new Paragraph(80d, null);
+            p.add(new Span("全文").setFontSize(5d));
+            doc.add(p);
+            doc.add(new org.ofdrw.layout.element.Img(20, 20, png));
         }
     }
 
