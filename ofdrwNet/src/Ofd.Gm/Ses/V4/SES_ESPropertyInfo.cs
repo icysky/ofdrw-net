@@ -11,7 +11,23 @@ public class SES_ESPropertyInfo : Asn1Encodable
     /// <summary>签章者证书信息类型：2 - 数字证书杂凑值。</summary>
     public static readonly DerInteger CertDigestListType = new(2);
 
+    /// <summary>
+    /// 印章类型（<c>type</c>）。
+    /// <para>
+    /// 仅声明印章用途：<b>不参与摘要计算、不影响验签</b>，阅读器「印章属性」显示的就是它。
+    /// 取值：
+    /// <list type="table">
+    /// <item><term>1</term><description>单位印章（公章），GM/T 0031 定义</description></item>
+    /// <item><term>2</term><description>个人印章（私章），GM/T 0031 定义</description></item>
+    /// <item><term>3</term><description>行业/厂商扩展（ofdrw 官方样本 V4RideRight.ofd 实测为 3）</description></item>
+    /// <item><term>4</term><description>合同专用章（常见约定；ofdrw 测试章「合同专用章」实测为 4）</description></item>
+    /// </list>
+    /// 3/4 的语义由发章系统约定；与既有系统对接时，用 <c>tools/SignProbe inspect</c>
+    /// 查看对方文件的取值后照抄即可。名称最好与类型呼应（如名称含「合同专用章」则用 4）。
+    /// </para>
+    /// </summary>
     private DerInteger? _type;
+
     private DerUtf8String? _name;
     private DerInteger? _certListType;
     private SES_CertList? _certList;

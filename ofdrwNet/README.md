@@ -184,24 +184,62 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 
 1. 调用 `signer.AddApPos(new NormalStampPos(页, x, y, w, h))` —— 否则产物只有 `Seal.esl`，
    没有 `<ofd:StampAnnot>`，阅读器不知道画在哪里
-2. `Seal.esl` 内图片声明尺寸（mm）与 `StampAnnot.Boundary` 一致
-3. 印章图片建议为**不透明 RGB PNG**（颜色类型 2）：带 alpha 的图在部分阅读器中解码失败，
-   表现为页面与「印章属性」中都看不到样章
+2. `Seal.esl` 内图片声明尺寸（mm）与 `StampAnnot.Boundary` 一致（物理印章通常 40×40mm）
+3. 印章图片能被阅读器解码：**PNG 带 alpha 可用**（实测数科正常显示），
+   若目标阅读器不认 alpha，再用 `--flatten` 转成不透明 RGB 兜底
+
+### 印章类型（`SES_ESPropertyInfo.type`）取值与用法
+
+`Seal.esl` 中的 `eSealInfo.property.type` 是 ASN.1 INTEGER，**只声明印章用途**：
+不参与摘要计算、不影响验签结果，阅读器「印章属性」面板里显示的「类型」就是它。
+
+| 值 | 含义 | 依据 / 实测 |
+|---:|---|---|
+| 1 | 单位印章（公章） | GM/T 0031 系列定义 |
+| 2 | 个人印章（私章） | GM/T 0031 系列定义 |
+| 3 | 行业/厂商扩展 | ofdrw 官方样本 `V4RideRight.ofd` 实测为 **3** |
+| 4 | 合同专用章（常见约定） | ofdrw 测试印章 `SESealData` 实测为 **4**，名称为「测试单位名称 合同专用章」 |
+
+> 3、4 属行业实践中的扩展值，具体语义由**发章系统**约定，不同厂商可能不一致；
+> 1、2 有规范定义，可放心使用。
+
+**C# 设置方式**：
+
+```csharp
+var property = new V4.SES_ESPropertyInfo()
+    .SetType(new DerInteger(4))                      // ← 印章类型
+    .SetName(new DerUtf8String("合同专用章"))         // 名称最好与类型呼应
+    .SetCertListType(V4.SES_ESPropertyInfo.CertListType)
+    .SetCertList(new V4.SES_CertList(...))
+    .SetCreateDate(new DerGeneralizedTime("20260101000000Z"))
+    .SetValidStart(new DerGeneralizedTime("20260101000000Z"))
+    .SetValidEnd(new DerGeneralizedTime("20270101000000Z"));
+```
+
+**命令行（发票演示）**：
+
+```powershell
+dotnet run --project tools\InvoiceDemo -c Release -- --seal-type 4   # 合同专用章
+dotnet run --project tools\InvoiceDemo -c Release -- --seal-type 1   # 单位公章
+```
+
+**与既有系统对齐**：先取一份对方能正常显示的 OFD，用
+`dotnet run --project tools\SignProbe -- inspect <文件.ofd>` 查看其
+`印章类型`，照该值设置即可；同时保证印章名称与类型语义一致（名称含「合同专用章」就用 4）。
+
+**改这个值的影响范围**：印章自签名、文档签名值、验签结果**都不变**，
+唯一变化是阅读器属性面板里的类型展示。因此不必为了让验签通过而调整它。
 
 可选参数：`--seal <图片>`、`--font-dir <目录>`、`--out <目录>`、`--seal-alpha <0~1>`（按比例调淡印章 alpha）、
 `--flatten`（铺白底输出 RGB）、`--wm-font-size <mm>`、`--wm-interval-x/y <mm>`、
 `--seal-type <n>`（印章类型，默认 4）、`--ride`（3 页合同骑缝章）。
 默认：印章 alpha 0.70、水印 4.5mm、间距 62×40mm（45 个平铺点/页）。
 
-> **印章类型（SES_ESPropertyInfo.type）**：仅声明用途，不参与签名与验签。
-> GM/T 0031 系列中 1=单位印章、2=个人印章；3/4 属行业/厂商扩展
-> （实测：ofdrw 官方样本用 3，其测试章「合同专用章」用 4）。选错只影响阅读器「印章属性」里的展示。
-
 > OFD 签章本身**没有**透明度字段（`StampAnnot`/`Seal.esl` 均无 alpha 属性），
-> 要控制浓淡只能预先把印章 PNG 的 alpha 通道调低；`--seal-alpha 0.85` 是较稳妥的默认值。
+> 要控制浓淡只能预先把印章 PNG 的 alpha 通道调低；`--seal-alpha 0.70` 是当前默认值。
 
-工具链已内置处理：`tools/InvoiceDemo` 用 `PrepareOpaquePng` 重编码并统一 40mm；
-`tools/SignProbe inspect` 可查看印章证书、图片类型/尺寸与自签名有效性。
+工具链已内置处理：`tools/InvoiceDemo` 用 `PrepareSealPng` 统一 40mm 并按需缩放 alpha；
+`tools/SignProbe inspect` 可查看印章证书、类型、图片格式/尺寸与自签名有效性。
 
 ## 与 Java 版本的对拍
 
