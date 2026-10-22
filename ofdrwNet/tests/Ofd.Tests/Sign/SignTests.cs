@@ -145,6 +145,31 @@ public class SignTests : IDisposable
     }
 
     [Fact]
+    public void Csharp_seal_self_signature_is_valid_after_roundtrip()
+    {
+        var (priv, cert) = NewSm2Cert();
+        var seal = BuildSealV4(cert, priv);
+
+        // 序列化 → 重新解析（模拟写入 Seal.esl 后由阅读器读取）
+        var parsed = V4.SESeal.GetInstance(seal.GetEncoded());
+        Assert.NotNull(parsed);
+
+        var sealInfo = parsed!.GeteSealInfo();
+        Assert.NotNull(sealInfo);
+
+        byte[] tbs = sealInfo!.GetEncoded();
+        var verifier = new SM2Signer();
+        verifier.Init(false, cert.GetPublicKey());
+        verifier.BlockUpdate(tbs, 0, tbs.Length);
+
+        byte[] sig = parsed.GetSignedValue()!.GetBytes();
+        if (sig.Length == 65) sig = sig[1..];
+
+        // 制章人对印章信息的签名必须自洽，否则阅读器会报「签章无效」
+        Assert.True(verifier.VerifySignature(sig), "印章自签名校验失败");
+    }
+
+    [Fact]
     public void Sign_with_ses_v4_produces_signature_and_seal_files()
     {
         string plain = BuildSampleOfd();

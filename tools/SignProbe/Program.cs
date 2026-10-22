@@ -15,8 +15,31 @@ using BcX509Certificate = Org.BouncyCastle.X509.X509Certificate;
 
 if (args.Length < 2)
 {
-    Console.WriteLine("用法: SignProbe <sign|seal> <输出.ofd>");
+    Console.WriteLine("用法: SignProbe <sign|seal|inspect> <输出.ofd | 输入.ofd>");
     return 2;
+}
+
+// 诊断：解析包内所有电子印章（.esl），输出证书有效期并验证印章自签名
+if (args[0] == "inspect")
+{
+    using var zip = System.IO.Compression.ZipFile.OpenRead(args[1]);
+    var esls = zip.Entries.Where(e => e.FullName.EndsWith(".esl", StringComparison.OrdinalIgnoreCase)).ToList();
+
+    if (esls.Count == 0)
+    {
+        Console.WriteLine("INSPECT 未找到 .esl（该文档可能只有数字签名，无电子印章）");
+        return 0;
+    }
+
+    foreach (var entry in esls)
+    {
+        using var stream = entry.Open();
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        InspectSeal(entry.FullName, ms.ToArray());
+    }
+
+    return 0;
 }
 
 string mode = args[0];
@@ -88,6 +111,52 @@ static (ECPrivateKeyParameters, BcX509Certificate) NewSm2Cert(long serial = 71)
         new Org.BouncyCastle.Crypto.Operators.Asn1SignatureFactory("SM3withSM2", kp.Private));
 
     return ((ECPrivateKeyParameters)kp.Private, cert);
+}
+
+static void InspectSeal(string entryName, byte[] der)
+{
+    Console.WriteLine($"== {entryName} ({der.Length} bytes) ==");
+
+    var seal = Ofd.Gm.Ses.V4.SESeal.GetInstance(der);
+    if (seal?.GeteSealInfo() == null)
+    {
+        Console.WriteLine("  无法按 SES V4 解析");
+        return;
+    }
+
+    var certBytes = seal.GetCert()?.GetOctets();
+    if (certBytes == null)
+    {
+        Console.WriteLine("  印章内无证书");
+        return;
+    }
+
+    var cert = new X509CertificateParser().ReadCertificate(certBytes);
+    var sealInfo = seal.GeteSealInfo()!;
+    byte[] tbs = sealInfo.GetEncoded();
+
+    Console.WriteLine($"  证书主体 : {cert.SubjectDN}");
+    Console.WriteLine($"  有效期   : {cert.NotBefore:yyyy-MM-dd} ~ {cert.NotAfter:yyyy-MM-dd}");
+    Console.WriteLine($"  当前有效 : {DateTime.UtcNow >= cert.NotBefore && DateTime.UtcNow <= cert.NotAfter}");
+    Console.WriteLine($"  印章名称 : {sealInfo.GetProperty()?.GetName()?.GetString()}");
+    Console.WriteLine($"  印章ID   : {sealInfo.GetEsID()?.GetString()}");
+
+    try
+    {
+        var pub = (ECPublicKeyParameters)cert.GetPublicKey();
+        var verifier = new SM2Signer();
+        verifier.Init(false, pub);
+        verifier.BlockUpdate(tbs, 0, tbs.Length);
+
+        byte[] sig = seal.GetSignedValue()?.GetBytes() ?? Array.Empty<byte>();
+        if (sig.Length == 65) sig = sig[1..]; // 去掉可能的填充字节
+
+        Console.WriteLine($"  印章自签名: {(verifier.VerifySignature(sig) ? "有效" : "无效")}");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"  印章自签名: 校验异常 {ex.GetType().Name}: {ex.Message}");
+    }
 }
 
 static Ofd.Gm.Ses.V4.SESeal BuildSealV4(BcX509Certificate cert, ECPrivateKeyParameters priv)
