@@ -26,6 +26,12 @@ import java.util.zip.*;
 public class Probe {
 
     public static void main(String[] args) throws Exception {
+        // 子命令：validate <ofd> —— 用 Java 侧验签器校验签名/签章
+        if (args.length >= 2 && "validate".equals(args[0])) {
+            validate(Paths.get(args[1]));
+            return;
+        }
+
         Path outDir = Paths.get(args[0]);
         Path sealDer = args.length > 1 ? Paths.get(args[1]) : null;
         Path userP12 = args.length > 2 ? Paths.get(args[2]) : null;
@@ -185,6 +191,35 @@ public class Probe {
             } else {
                 sb.append(prefix).append(".other ").append(block.getClass().getSimpleName()).append('\n');
             }
+        }
+    }
+
+    /// <summary>Java 侧验签：按签名类型自动选择 GBT35275 / SESV4 验签器。</summary>
+    private static void validate(Path ofd) throws Exception {
+        String type;
+        try (ZipFile zip = new ZipFile(ofd.toFile(), StandardCharsets.UTF_8)) {
+            ZipEntry e = zip.getEntry("Doc_0/Signs/Signatures.xml");
+            if (e == null) {
+                System.out.println("VALIDATE-FAILED no Signatures.xml");
+                return;
+            }
+            try (java.io.InputStream in = zip.getInputStream(e)) {
+                String xml = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                type = firstMatch(xml, "Type=\"([^\"]+)\"");
+            }
+        }
+
+        try (OFDReader reader = new OFDReader(ofd);
+             org.ofdrw.sign.verify.OFDValidator validator = new org.ofdrw.sign.verify.OFDValidator(reader)) {
+            if ("Seal".equals(type)) {
+                validator.setValidator(new org.ofdrw.sign.verify.container.SESV4ValidateContainer());
+            } else {
+                validator.setValidator(new org.ofdrw.sign.verify.container.GBT35275ValidateContainer());
+            }
+            validator.exeValidate();
+            System.out.println("VALIDATE-OK type=" + type);
+        } catch (Exception ex) {
+            System.out.println("VALIDATE-FAILED type=" + type + " :: " + ex.getClass().getSimpleName() + ": " + ex.getMessage());
         }
     }
 

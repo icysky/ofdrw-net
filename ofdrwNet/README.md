@@ -143,7 +143,7 @@ dotnet test -c Release --no-build --filter "FullyQualifiedName~LayoutArchiveGold
 | 注释（`addAnnotation`） | ✅ 完全一致：`Annots/Annotations.xml`、分页注释条目、`type/visible/readOnly/Boundary` |
 | 水印（`addWatermark`） | ✅ 完全一致：平铺块数 `63`（7×9）、外观边界 `0,0,260,347` |
 | SES V4 签章 | ✅ 完全一致：`Seal.esl` + `Signature.xml`/`SignedValue.dat`、`type=Seal`、`references=6`、`ProviderName=ofdrw-sign` |
-| **互操作**（Java 签 → C# 验） | ✅ GB/T 35275 数字签名与 SES V4 签章均验签通过；用错验签容器正确拒绝（夹具 `TestData/java-signed.ofd`、`java-seal.ofd`） |
+| **互操作（双向）** | ✅ Java 签 → C# 验（GB/T 35275 与 SES V4，夹具 `TestData/java-signed.ofd`、`java-seal.ofd`）；✅ C# 签 → Java 验（`tools/SignProbe` 生成样本，Java 侧 `Probe validate` 返回 `VALIDATE-OK`） |
 | 加密（口令） | ✅ 完全一致：`.dat` 条目命名、`EncryptScope=All`、`Provider=ofdrw-crypto`、`Company=ofdrw.org`、`DecryptSeedLoc`/`EntriesMapLoc` |
 | 数字签名（GB/T 35275） | ✅ 完全一致：`Signs/` 三件套、`type=Sign`、`ProviderName=ofdrw-sign`、`SignatureMethod`、`references=5`、`MaxSignId=s001` **← 对拍发现并修正了 `MaxSignId` 被错写成属性** |
 | OFD-A 归档转换 | ⚠️ **Java 侧不可用**（两处缺陷）：① 缺 `DocumentRes.xml`/`PublicRes.xml` 时 `ResourcePlacementHandler` 抛 `FileNotFoundException`；② 白名单 DFS 只匹配带引号的属性值，而 `DocRoot` 是元素文本 → 转换产物**只剩 `OFD.xml`（1 个条目，不可读）**。C# 版两者均已修复，此环节以 C# 行为为准 |
@@ -161,6 +161,18 @@ mvn -B -ntp -DskipTests -Dmaven.test.skip=true -Dgpg.skip=true -pl ofdrw-layout,
 mvn -B -ntp -q -pl ofdrw-archive dependency:build-classpath -Dmdep.outputFile=cp.txt
 javac -encoding UTF-8 -cp "<cp>;ofdrw-archive/target/classes" -d classes tools\javaprobe\Probe.java
 java -cp "<cp>;ofdrw-archive/target/classes;classes" Probe out
+```
+
+### 双向互操作验证
+
+```powershell
+# 1) C# 生成签名/签章样本
+dotnet run --project tools\SignProbe -c Release -- sign tools\javaprobe\out\cs-signed.ofd
+dotnet run --project tools\SignProbe -c Release -- seal tools\javaprobe\out\cs-seal.ofd
+
+# 2) Java 侧验签（自动按 Type 选择 GBT35275 / SESV4 验签器）
+java -cp "<cp>;tools\javaprobe\classes" Probe validate tools\javaprobe\out\cs-signed.ofd
+java -cp "<cp>;tools\javaprobe\classes" Probe validate tools\javaprobe\out\cs-seal.ofd
 ```
 
 ## 已知差异与限制

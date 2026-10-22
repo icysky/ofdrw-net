@@ -43,3 +43,6 @@ MyCert/
 
 tools/javaprobe/classes/
 tools/javaprobe/out/
+
+tools/*/bin/
+tools/*/obj/
