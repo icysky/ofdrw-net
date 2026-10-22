@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Ofd.Archive.Convert;
@@ -64,7 +64,7 @@ public class LayoutArchiveGoldenTests : IDisposable
     }
 
     /// <summary>生成结构签名（不含随机 ID / 时间戳）。</summary>
-    private static string Signature(string ofd)
+    internal static string Signature(string ofd)
     {
         var sb = new StringBuilder();
         using var reader = new OFDReader(ofd);
@@ -99,14 +99,14 @@ public class LayoutArchiveGoldenTests : IDisposable
                         string content = string.Concat(text.GetTextCodes().Select(c => c.GetContent() ?? ""));
                         var boundary = text.GetBoundary();
                         sb.AppendLine($"{prefix}.text \"{content}\" size={F(text.GetSize())} " +
-                                      $"bnd={Box(boundary)} font={text.GetFont() != null} " +
+                                      $"bnd={Box(boundary)} font={(text.GetFont() != null ? "true" : "false")} " +
                                       $"codes={text.GetTextCodes().Count}");
                         break;
                     }
                     case PathObject path:
                     {
                         sb.AppendLine($"{prefix}.path data=\"{path.GetAbbreviatedDataText()}\" " +
-                                      $"bnd={Box(path.GetBoundary())} stroke={path.GetStroke()} fill={path.GetFill()}");
+                                      $"bnd={Box(path.GetBoundary())} stroke={(path.GetStroke() ? "true" : "false")} fill={(path.GetFill() ? "true" : "false")}");
                         break;
                     }
                     case CT_PageBlock pageBlock:
@@ -120,6 +120,15 @@ public class LayoutArchiveGoldenTests : IDisposable
             }
         }
     }
+
+    /// <summary>统一换行符，避免 Windows/Linux 与 Java 侧差异造成假失败。</summary>
+    /// <summary>按行拆分（统一换行风格、去空行、去行尾空白），用于跨平台/跨语言比较。</summary>
+    private static string[] Lines(string text) =>
+        text.Replace("\r\n", "\n").Replace('\r', '\n')
+            .Split('\n')
+            .Select(l => l.TrimEnd())
+            .Where(l => l.Length > 0)
+            .ToArray();
 
     private static string F(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 
@@ -203,7 +212,36 @@ public class LayoutArchiveGoldenTests : IDisposable
         int end = golden.IndexOf("### ", bodyStart, StringComparison.Ordinal);
         string expected = (end < 0 ? golden[bodyStart..] : golden[bodyStart..end]).TrimEnd('\n');
 
-        Assert.Equal(expected, actual.TrimEnd('\n'));
+        Assert.Equal(Lines(expected), Lines(actual));
+    }
+
+    [Fact]
+    public void Layout_matches_java_baseline()
+    {
+        // 与 tools/javaprobe/Probe.java 完全相同的场景（仅文本，无画布）
+        string path = Path.Combine(_root, "java-parity.ofd");
+
+        using (var doc = new OFDDoc(path))
+        {
+            var p1 = new Paragraph(80, null);
+            p1.Add(new Span("Golden测试").SetFontSize(5).SetFont(Ofd.Font.FontName.TimesNewRoman.Font()));
+            doc.Add(p1);
+
+            var p2 = new Paragraph(60, null);
+            p2.Add(new Span("second line").SetFontSize(4).SetFont(Ofd.Font.FontName.TimesNewRoman.Font()));
+            doc.Add(p2);
+        }
+
+        string baselinePath = Path.Combine(AppContext.BaseDirectory, "TestData", "java-layout-golden.txt");
+        Assert.True(File.Exists(baselinePath), "缺少 Java 基线文件: " + baselinePath);
+
+        string expected = string.Join("\n",
+            File.ReadAllLines(baselinePath, Encoding.UTF8)
+                .Where(l => !l.StartsWith('#'))
+                .Select(l => l.TrimEnd())
+                .Where(l => l.Length > 0));
+
+        Assert.Equal(Lines(expected), Lines(Signature(path)));
     }
 
     [Fact]

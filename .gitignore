@@ -40,3 +40,6 @@ Desktop.ini
 
 # 独立证书生成工具项目（自带 git 仓库，不纳入主仓库）
 MyCert/
+
+tools/javaprobe/classes/
+tools/javaprobe/out/
