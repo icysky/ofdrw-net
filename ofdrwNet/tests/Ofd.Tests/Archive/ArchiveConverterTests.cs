@@ -409,6 +409,42 @@ public class ArchiveConverterTests : IDisposable
     }
 
     [Fact]
+    public void Conversion_keeps_shared_image_resources_resolvable()
+    {
+        // 同一张图在两页使用 → 布局把图像登记到 DocumentRes
+        string png = Path.Combine(_root, "shared.png");
+        using (var bmp = new SkiaSharp.SKBitmap(8, 8))
+        using (var img = SkiaSharp.SKImage.FromBitmap(bmp))
+        using (var data = img.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100))
+        using (var fs = File.Create(png))
+            data.SaveTo(fs);
+
+        string src = Path.Combine(_root, "shared-src.ofd");
+        using (var doc = new OFDDoc(src))
+        {
+            doc.Add(new Ofd.Layout.Element.Canvas.Canvas(50, 200, new ImageOnlyDrawer(png)));
+            doc.Add(new Ofd.Layout.Element.Canvas.Canvas(50, 200, new ImageOnlyDrawer(png)));
+        }
+
+        using (var reader = new OFDReader(src))
+            Assert.Equal(2, reader.GetNumberOfPages());
+
+        string dst = Path.Combine(_root, "shared-out.ofd");
+        new OFDArchiveConverter().Convert(src, dst);
+
+        // 转换后图像资源仍可被解析（资源迁移未破坏引用）
+        using (var reader = new OFDReader(dst))
+        {
+            var medias = reader.GetResMgt()!.GetMultiMedias();
+            Assert.NotEmpty(medias);
+            Assert.All(medias, m => Assert.NotNull(m.GetMediaFile()));
+        }
+
+        var entries = ReadEntries(dst);
+        Assert.Contains("Doc_0/DocumentRes.xml", entries.Keys);
+    }
+
+    [Fact]
     public void Doc_type_handler_alone_is_idempotent()
     {
         string src = BuildDoc("idem.ofd");
