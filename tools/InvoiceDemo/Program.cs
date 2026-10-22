@@ -26,14 +26,17 @@ string fontDir = @"E:\NewProjects\大庆\backend\bin\ManualRun\fonts";
 string sealPath = @"E:\NewProjects\大庆\backend\bin\ManualRun\印章\stamp.png";
 string outDir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "out");
 bool ride = false;
-bool reencode = true;
+double sealAlpha = 1d;
+bool flatten = false;
 for (int i = 0; i < args.Length - 1; i++)
 {
     if (args[i] == "--font-dir") fontDir = args[i + 1];
     else if (args[i] == "--seal") sealPath = args[i + 1];
     else if (args[i] == "--out") outDir = args[i + 1];
     else if (args[i] == "--ride") ride = true;
-    else if (args[i] == "--no-reencode") reencode = false;
+    else if (args[i] == "--flatten") flatten = true;
+    else if (args[i] == "--seal-alpha" && i + 1 < args.Length)
+        sealAlpha = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
 }
 
 outDir = Path.GetFullPath(outDir);
@@ -49,7 +52,7 @@ Console.WriteLine($"seal     : {sealPath} 存在={File.Exists(sealPath)}");
 if (!File.Exists(bodyFontPath) || !File.Exists(titleFontPath) || !File.Exists(sealPath))
     return 2;
 
-if (ride) return RunRideDemo(bodyFontPath, sealPath, outDir, reencode);
+if (ride) return RunRideDemo(bodyFontPath, sealPath, outDir, sealAlpha, flatten);
 
 const string BodyFont = "发票仿宋";
 const string TitleFont = "发票标题";
@@ -87,7 +90,7 @@ try
 
     // 3) 用真实印章图片签章
     var (priv, cert) = NewSm2Cert();
-    var seal = BuildSealFromImage(sealPath, cert, priv, outDir, reencode);
+    var seal = BuildSealFromImage(sealPath, cert, priv, outDir, sealAlpha, flatten);
 
     string sealedOfd = Path.Combine(outDir, "invoice-sealed.ofd");
     using (var reader = new OFDReader(watermarked))
@@ -142,43 +145,72 @@ static (ECPrivateKeyParameters, BcX509Certificate) NewSm2Cert(long serial = 81)
     return ((ECPrivateKeyParameters)kp.Private, cert);
 }
 
-static byte[] PrepareOpaquePng(string imagePath, string outDir, bool reencode)
+static byte[] PrepareSealPng(string imagePath, string outDir, double alphaScale, bool flatten)
 {
-    if (!reencode)
-    {
-        byte[] raw = File.ReadAllBytes(imagePath);
-        Console.WriteLine($"   印章图未重编码（保留原 alpha）: {imagePath} ({raw.Length / 1024} KB)");
-        return raw;
-    }
-
     using var src = SKBitmap.Decode(imagePath)
         ?? throw new InvalidOperationException("无法解码印章图片: " + imagePath);
 
-    // 输出 RGB（无 alpha）：先铺白底再绘制原图，避免带透明通道的 PNG 解码失败
-    var info = new SKImageInfo(src.Width, src.Height, SKColorType.Rgb888x, SKAlphaType.Opaque);
-    using var opaque = new SKBitmap(info);
-    using (var canvas = new SKCanvas(opaque))
+    // flatten=true：铺白底输出 RGB（兼容性最好，但会和背景一起“糊”住文字）
+    // flatten=false：保留 alpha，并可按 alphaScale 整体调淡（推荐，压字不明显）
+    if (flatten)
     {
-        canvas.Clear(SKColors.White);
+        var opaqueInfo = new SKImageInfo(src.Width, src.Height, SKColorType.Rgb888x, SKAlphaType.Opaque);
+        using var opaque = new SKBitmap(opaqueInfo);
+        using (var canvas = new SKCanvas(opaque))
+        {
+            canvas.Clear(SKColors.White);
+            canvas.DrawBitmap(src, 0, 0);
+        }
+
+        using var image = SKImage.FromBitmap(opaque);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        byte[] flat = data.ToArray();
+
+        string flatPath = Path.Combine(outDir, "seal-opaque.png");
+        File.WriteAllBytes(flatPath, flat);
+        Console.WriteLine($"   印章图（铺白底 RGB）: {flatPath} ({flat.Length / 1024} KB)");
+
+        return flat;
+    }
+
+    // 保留 alpha：先画到 RGBA 位图，再按比例缩放每个像素的 alpha
+    var info = new SKImageInfo(src.Width, src.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+    using var rgba = new SKBitmap(info);
+    using (var canvas = new SKCanvas(rgba))
+    {
+        canvas.Clear(SKColors.Transparent);
         canvas.DrawBitmap(src, 0, 0);
     }
 
-    using var image = SKImage.FromBitmap(opaque);
-    using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-    byte[] bytes = data.ToArray();
+    if (alphaScale < 1d)
+    {
+        for (int y = 0; y < rgba.Height; y++)
+        {
+            for (int x = 0; x < rgba.Width; x++)
+            {
+                var pixel = rgba.GetPixel(x, y);
+                byte a = (byte)Math.Clamp((int)Math.Round(pixel.Alpha * alphaScale), 0, 255);
+                rgba.SetPixel(x, y, new SKColor(pixel.Red, pixel.Green, pixel.Blue, a));
+            }
+        }
+    }
 
-    string saved = Path.Combine(outDir, "seal-opaque.png");
+    using var outImage = SKImage.FromBitmap(rgba);
+    using var outData = outImage.Encode(SKEncodedImageFormat.Png, 100);
+    byte[] bytes = outData.ToArray();
+
+    string saved = Path.Combine(outDir, "seal-alpha.png");
     File.WriteAllBytes(saved, bytes);
-    Console.WriteLine($"   印章图已重编码: {saved} ({bytes.Length / 1024} KB, {src.Width}x{src.Height}, 无 alpha)");
+    Console.WriteLine($"   印章图（保留 alpha，alpha×{alphaScale:0.##}）: {saved} ({bytes.Length / 1024} KB, 颜色类型={bytes[25]})");
 
     return bytes;
 }
 
-static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, ECPrivateKeyParameters priv, string outDir, bool reencode)
+static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, ECPrivateKeyParameters priv, string outDir, double alphaScale, bool flatten)
 {
     // 重新编码为「不透明」PNG：部分阅读器对带 alpha 通道的印章图解码失败，
     // 导致印章既不显示在页面上，也不显示在印章属性中。
-    byte[] png = PrepareOpaquePng(imagePath, outDir, reencode);
+    byte[] png = PrepareSealPng(imagePath, outDir, alphaScale, flatten);
     int pxW, pxH;
     using (var bitmap = SKBitmap.Decode(png))
     {
@@ -216,7 +248,7 @@ static V4.SESeal BuildSealFromImage(string imagePath, BcX509Certificate cert, EC
         new DerBitString(sig));
 }
 
-static int RunRideDemo(string bodyFontPath, string sealPath, string outDir, bool reencode)
+static int RunRideDemo(string bodyFontPath, string sealPath, string outDir, double sealAlpha, bool flatten)
 {
     try
     {
@@ -231,7 +263,7 @@ static int RunRideDemo(string bodyFontPath, string sealPath, string outDir, bool
         }
 
         var (priv, cert) = NewSm2Cert(82);
-        var seal = BuildSealFromImage(sealPath, cert, priv, outDir, reencode);
+        var seal = BuildSealFromImage(sealPath, cert, priv, outDir, sealAlpha, flatten);
 
         string sealedOfd = Path.Combine(outDir, "ride-sealed.ofd");
         using (var reader = new OFDReader(plain))

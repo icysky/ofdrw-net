@@ -188,7 +188,11 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 3. 印章图片建议为**不透明 RGB PNG**（颜色类型 2）：带 alpha 的图在部分阅读器中解码失败，
    表现为页面与「印章属性」中都看不到样章
 
-可选参数：`--seal <图片>`、`--font-dir <目录>`、`--out <目录>`、`--no-reencode`（保留原图 alpha）、`--ride`（3 页合同骑缝章）。
+可选参数：`--seal <图片>`、`--font-dir <目录>`、`--out <目录>`、`--seal-alpha <0~1>`（按比例调淡印章 alpha）、
+`--flatten`（铺白底输出 RGB）、`--ride`（3 页合同骑缝章）。
+
+> OFD 签章本身**没有**透明度字段（`StampAnnot`/`Seal.esl` 均无 alpha 属性），
+> 要控制浓淡只能预先把印章 PNG 的 alpha 通道调低；`--seal-alpha 0.85` 是较稳妥的默认值。
 
 工具链已内置处理：`tools/InvoiceDemo` 用 `PrepareOpaquePng` 重编码并统一 40mm；
 `tools/SignProbe inspect` 可查看印章证书、图片类型/尺寸与自签名有效性。
