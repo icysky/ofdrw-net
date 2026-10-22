@@ -180,6 +180,17 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 
 > 水印文本支持 `\n` 分行：`WatermarkDrawer` 会按行高逐行绘制，平铺点数 × 行数 = TextCode 数。
 
+**电子签章可见的三个必要条件**（缺一不可）：
+
+1. 调用 `signer.AddApPos(new NormalStampPos(页, x, y, w, h))` —— 否则产物只有 `Seal.esl`，
+   没有 `<ofd:StampAnnot>`，阅读器不知道画在哪里
+2. `Seal.esl` 内图片声明尺寸（mm）与 `StampAnnot.Boundary` 一致
+3. 印章图片建议为**不透明 RGB PNG**（颜色类型 2）：带 alpha 的图在部分阅读器中解码失败，
+   表现为页面与「印章属性」中都看不到样章
+
+工具链已内置处理：`tools/InvoiceDemo` 用 `PrepareOpaquePng` 重编码并统一 40mm；
+`tools/SignProbe inspect` 可查看印章证书、图片类型/尺寸与自签名有效性。
+
 ## 与 Java 版本的对拍
 
 仓库内置 `tools/javaprobe/Probe.java`：用 Maven 构建的 ofdrw（JDK 21）生成同场景产物，导出结构签名作为基线
