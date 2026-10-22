@@ -111,7 +111,7 @@ public class SignTests : IDisposable
     };
 
     /// <summary>构造 SES v4 电子印章（含印章图片与制章人签名）。</summary>
-    private static V4.SESeal BuildSealV4(BcX509Certificate cert, ECPrivateKeyParameters priv)
+    internal static V4.SESeal BuildSealV4(BcX509Certificate cert, ECPrivateKeyParameters priv)
     {
         var property = new V4.SES_ESPropertyInfo()
             .SetType(new DerInteger(1))

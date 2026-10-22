@@ -62,7 +62,10 @@ New-Item -ItemType Directory -Force $classesDir, $outDir | Out-Null
 & $javac -encoding UTF-8 -cp $cp -d $classesDir (Join-Path $probeDir "Probe.java")
 if ($LASTEXITCODE -ne 0) { throw "javac 编译失败" }
 
-& $java -cp "$cp;$classesDir" Probe $outDir
+$sealDer = Join-Path $javaProject "ofdrw-sign\src\test\resources\SESealData.DER"
+$userP12 = Join-Path $javaProject "ofdrw-sign\src\test\resources\USER.p12"
+
+& $java -cp "$cp;$classesDir" Probe $outDir $sealDer $userP12
 if ($LASTEXITCODE -ne 0) { throw "Probe 运行失败" }
 
 Write-Host "[4/4] 拆分段落并写回基线 ..." -ForegroundColor Cyan
@@ -90,6 +93,7 @@ $headers = @{
     "watermark"  = "# 由 tools/javaprobe/run.ps1 生成（Java 侧 ofdrw + JDK）：水印产物签名"
     "signature"  = "# 由 tools/javaprobe/run.ps1 生成（Java 侧 ofdrw + JDK）：签名包结构摘要"
     "encryption" = "# 由 tools/javaprobe/run.ps1 生成（Java 侧 ofdrw + JDK）：加密包结构摘要"
+    "seal"       = "# 由 tools/javaprobe/run.ps1 生成（Java 侧 ofdrw + JDK）：SES V4 签章包结构摘要"
 }
 
 $written = 0

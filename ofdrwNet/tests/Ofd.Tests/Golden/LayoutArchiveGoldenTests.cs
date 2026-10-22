@@ -412,6 +412,70 @@ public class LayoutArchiveGoldenTests : IDisposable
         Assert.Equal(Lines(expected), Lines(EncryptionSummary(encrypted)));
     }
 
+    /// <summary>签章包结构摘要（SES V4：Signs 条目 + Seal 元素/文件 + 引用数）。</summary>
+    private static string SealSummary(string ofd)
+    {
+        var entries = new Dictionary<string, string>(StringComparer.Ordinal);
+        using (var zip = ZipFile.OpenRead(ofd))
+        {
+            foreach (var e in zip.Entries)
+            {
+                if (string.IsNullOrEmpty(e.Name)) continue;
+
+                using var stream = e.Open();
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                entries[e.FullName] = reader.ReadToEnd();
+            }
+        }
+
+        var sb = new StringBuilder();
+        foreach (var name in entries.Keys.Where(n => n.Contains("Sign")).OrderBy(n => n, StringComparer.Ordinal))
+            sb.Append("entry=").Append(name).Append('\n');
+
+        entries.TryGetValue("Doc_0/Signs/Signatures.xml", out var sigList);
+        entries.TryGetValue("Doc_0/Signs/Sign_0/Signature.xml", out var sig);
+        sigList ??= "";
+        sig ??= "";
+
+        sb.Append("signatures=").Append(Count(sigList, "<ofd:Signature "))
+            .Append(" type=").Append(First(sigList, "Type=\"([^\"]+)\""))
+            .Append(" hasSealElement=").Append(sig.Contains("<ofd:Seal") ? 1 : 0)
+            .Append(" sealFile=").Append(entries.ContainsKey("Doc_0/Signs/Sign_0/Seal.esl") ? 1 : 0)
+            .Append(" references=").Append(Count(sig, "<ofd:Reference "))
+            .Append(" provider=").Append(First(sig, "ProviderName=\"([^\"]+)\""))
+            .Append('\n');
+
+        return sb.ToString();
+    }
+
+    [Fact]
+    public void Seal_matches_java_baseline()
+    {
+        string plain = Path.Combine(_root, "seal-src.ofd");
+        using (var doc = new OFDDoc(plain)) doc.Add(new Paragraph("seal", 5));
+
+        var (priv, cert) = Ofd.Tests.Sign.SignTestKit.NewSm2Cert();
+        var seal = Ofd.Tests.Sign.SignTests.BuildSealV4(cert, priv);
+
+        string signed = Path.Combine(_root, "seal-out.ofd");
+        using (var reader = new OFDReader(plain))
+        using (var signer = new Ofd.Sign.OFDSigner(reader, signed))
+        {
+            signer.SetSignContainer(new Ofd.Sign.SignContainer.SESV4Container(priv, seal, cert)).ExeSign();
+        }
+
+        string baselinePath = Path.Combine(AppContext.BaseDirectory, "TestData", "java-seal-golden.txt");
+        Assert.True(File.Exists(baselinePath), "缺少 Java 签章基线: " + baselinePath);
+
+        string expected = string.Join("\n",
+            File.ReadAllLines(baselinePath, Encoding.UTF8)
+                .Where(l => !l.StartsWith('#'))
+                .Select(l => l.TrimEnd())
+                .Where(l => l.Length > 0));
+
+        Assert.Equal(Lines(expected), Lines(SealSummary(signed)));
+    }
+
     [Fact]
     public void Signature_matches_java_baseline()
     {

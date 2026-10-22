@@ -27,6 +27,8 @@ public class Probe {
 
     public static void main(String[] args) throws Exception {
         Path outDir = Paths.get(args[0]);
+        Path sealDer = args.length > 1 ? Paths.get(args[1]) : null;
+        Path userP12 = args.length > 2 ? Paths.get(args[2]) : null;
         Files.createDirectories(outDir);
         Path report = outDir.resolve("java-probe.txt");
 
@@ -35,6 +37,15 @@ public class Probe {
 
         try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(report, StandardCharsets.UTF_8))) {
             w.print(signature(layoutOfd));
+
+            // 场景 8：SES V4 签章（外部 .esl 印章 + PKCS12）→ 签章结构摘要
+            if (sealDer != null && userP12 != null && Files.exists(sealDer) && Files.exists(userP12)) {
+                Path sealOfd = outDir.resolve("java-seal.ofd");
+                buildSealSignedDocument(layoutOfd, sealOfd, userP12, sealDer);
+                w.println();
+                w.println("### seal");
+                w.print(sealSignatureSummary(sealOfd));
+            }
 
             // 场景 7：文本+图像（PublicRes 与 DocumentRes 同时存在）→ 归档转换
             Path fullOfd = outDir.resolve("java-full.ofd");
@@ -175,6 +186,47 @@ public class Probe {
                 sb.append(prefix).append(".other ").append(block.getClass().getSimpleName()).append('\n');
             }
         }
+    }
+
+    private static void buildSealSignedDocument(Path src, Path out, Path p12, Path der) throws Exception {
+        java.security.PrivateKey priv = org.ofdrw.gm.cert.PKCS12Tools.ReadPrvKey(p12, "private", "777777");
+        java.security.cert.Certificate cert = org.ofdrw.gm.cert.PKCS12Tools.ReadUserCert(p12, "private", "777777");
+        org.ofdrw.gm.ses.v4.SESeal seal = org.ofdrw.gm.ses.v4.SESeal.getInstance(Files.readAllBytes(der));
+
+        try (OFDReader reader = new OFDReader(src);
+             org.ofdrw.sign.OFDSigner signer = new org.ofdrw.sign.OFDSigner(reader, out)) {
+            signer.setSignContainer(new org.ofdrw.sign.signContainer.SESV4Container(priv, seal, cert)).exeSign();
+        }
+    }
+
+    private static String sealSignatureSummary(Path ofd) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        java.util.Map<String, byte[]> entries = new java.util.LinkedHashMap<>();
+        try (ZipFile zip = new ZipFile(ofd.toFile(), StandardCharsets.UTF_8)) {
+            Enumeration<? extends ZipEntry> e = zip.entries();
+            while (e.hasMoreElements()) {
+                ZipEntry ze = e.nextElement();
+                if (ze.isDirectory()) continue;
+                try (java.io.InputStream in = zip.getInputStream(ze)) {
+                    entries.put(ze.getName(), in.readAllBytes());
+                }
+            }
+        }
+        List<String> names = new ArrayList<>();
+        for (String n : entries.keySet()) if (n.contains("Sign")) names.add(n);
+        Collections.sort(names);
+        for (String n : names) sb.append("entry=").append(n).append('\n');
+
+        String sigList = new String(entries.getOrDefault("Doc_0/Signs/Signatures.xml", new byte[0]), StandardCharsets.UTF_8);
+        String sig = new String(entries.getOrDefault("Doc_0/Signs/Sign_0/Signature.xml", new byte[0]), StandardCharsets.UTF_8);
+        sb.append("signatures=").append(count(sigList, "<ofd:Signature "))
+                .append(" type=").append(firstMatch(sigList, "Type=\"([^\"]+)\""))
+                .append(" hasSealElement=").append(sig.contains("<ofd:Seal") ? 1 : 0)
+                .append(" sealFile=").append(entries.containsKey("Doc_0/Signs/Sign_0/Seal.esl") ? 1 : 0)
+                .append(" references=").append(count(sig, "<ofd:Reference "))
+                .append(" provider=").append(firstMatch(sig, "ProviderName=\"([^\"]+)\""))
+                .append('\n');
+        return sb.toString();
     }
 
     private static void buildTextImageDocument(Path out, Path workDir) throws Exception {
