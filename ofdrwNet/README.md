@@ -3,7 +3,7 @@
 [ofdrw](https://github.com/ofdrw/ofdrw)（Java）的 **.NET 10** 移植：OFD 文件的读取、编辑、排版生成、数字签名、加密、OFD-A 归档转换与文档合并。
 
 - **类级 1:1 移植**：Java 侧 454 个类全部对应实现（`pkg` 中 3 个 DOM 工具类按等价能力合并）
-- **测试**：432 个测试，全绿（单元 + 端到端 + 结构签名 golden + Java 对拍）
+- **测试**：435 个测试，全绿（单元 + 端到端 + 结构签名 golden + Java 对拍）
 - **无 Java 运行时依赖**：加解密、签名、字体度量、图像处理均使用 .NET 生态（BouncyCastle / SkiaSharp）
 
 ## 模块
@@ -143,6 +143,7 @@ dotnet test -c Release --no-build --filter "FullyQualifiedName~LayoutArchiveGold
 | 注释（`addAnnotation`） | ✅ 完全一致：`Annots/Annotations.xml`、分页注释条目、`type/visible/readOnly/Boundary` |
 | 水印（`addWatermark`） | ✅ 完全一致：平铺块数 `63`（7×9）、外观边界 `0,0,260,347` |
 | SES V4 签章 | ✅ 完全一致：`Seal.esl` + `Signature.xml`/`SignedValue.dat`、`type=Seal`、`references=6`、`ProviderName=ofdrw-sign` |
+| **互操作**（Java 签 → C# 验） | ✅ GB/T 35275 数字签名与 SES V4 签章均验签通过；用错验签容器正确拒绝（夹具 `TestData/java-signed.ofd`、`java-seal.ofd`） |
 | 加密（口令） | ✅ 完全一致：`.dat` 条目命名、`EncryptScope=All`、`Provider=ofdrw-crypto`、`Company=ofdrw.org`、`DecryptSeedLoc`/`EntriesMapLoc` |
 | 数字签名（GB/T 35275） | ✅ 完全一致：`Signs/` 三件套、`type=Sign`、`ProviderName=ofdrw-sign`、`SignatureMethod`、`references=5`、`MaxSignId=s001` **← 对拍发现并修正了 `MaxSignId` 被错写成属性** |
 | OFD-A 归档转换 | ⚠️ **Java 侧不可用**（两处缺陷）：① 缺 `DocumentRes.xml`/`PublicRes.xml` 时 `ResourcePlacementHandler` 抛 `FileNotFoundException`；② 白名单 DFS 只匹配带引号的属性值，而 `DocRoot` 是元素文本 → 转换产物**只剩 `OFD.xml`（1 个条目，不可读）**。C# 版两者均已修复，此环节以 C# 行为为准 |
