@@ -11,5 +11,7 @@
     <Content Include="Assets\FangSong\*.ttf" CopyToOutputDirectory="PreserveNewest" />
     <!-- 备用字体：Noto Serif SC（拉丁比例字宽，适合数字+字母混排） -->
     <Content Include="Assets\NotoSerif\*.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <!-- OFL-1.1 许可证：随字体一起分发（OFL 条款 2 要求每份副本包含版权声明与许可证） -->
+    <Content Include="Assets\NotoSerif\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

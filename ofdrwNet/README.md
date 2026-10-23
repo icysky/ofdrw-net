@@ -2,8 +2,14 @@
 
 [ofdrw](https://github.com/ofdrw/ofdrw)（Java）的 **.NET 10** 移植：OFD 文件的读取、编辑、排版生成、数字签名、加密、OFD-A 归档转换与文档合并。
 
+> 与上游的详细差异（来源版本、模块映射、新增 / 修改 / 移除）见
+> [PORTING-NOTES.md](PORTING-NOTES.md)；许可与第三方声明见 [LICENSE](LICENSE)、[NOTICE](NOTICE)。
+
 - **类级 1:1 移植**：Java 侧 454 个类全部对应实现（`pkg` 中 3 个 DOM 工具类按等价能力合并）
-- **测试**：441 个测试，全绿（单元 + 端到端 + 结构签名 golden + Java 对拍）
+- **测试**：441 个测试（本地自备仿宋字体时全绿；单元 + 端到端 + 结构签名 golden + Java 对拍）
+  > 其中 2 个排版测试（`OpticalKerningTests`、`CanvasFontParsingTests`）需要自备仿宋字体；
+  > 公开仓库不包含该字体，未放置字体时这两个测试会失败，见
+  > [src/Ofd.Font/Assets/FangSong/README.md](src/Ofd.Font/Assets/FangSong/README.md)。
 - **无 Java 运行时依赖**：加解密、签名、字体度量、图像处理均使用 .NET 生态（BouncyCastle / SkiaSharp）
 
 ## 模块
@@ -173,7 +179,7 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 - 印章图：`--seal`（默认 `...\印章\stamp.png`）
 
 产物（`out\invoice\`）：
-- `invoice-plain.ofd`：排版结果（内置仿宋，字体随文嵌入）
+- `invoice-plain.ofd`：排版结果（默认仿宋，字体随文嵌入；仿宋需自备，缺失时回退系统宋体）
 - `invoice-watermark.ofd`：45° 全屏双行水印
 - `invoice-sealed.ofd`：SES V4 电子签章（印章图片来自本机）
 - `invoice-ofda.ofd`：转换为 OFD-A（签章被移除）
@@ -188,10 +194,12 @@ dotnet run --project tools\InvoiceDemo -c Release -- --out out\invoice
 3. 印章图片能被阅读器解码：**PNG 带 alpha 可用**（实测数科正常显示），
    若目标阅读器不认 alpha，再用 `--flatten` 转成不透明 RGB 兜底
 
-### 字体策略（内置仿宋 + 内置 Noto Serif SC 备用）
+### 字体策略（内置 Noto Serif SC + 可选自备仿宋）
 
-**库级默认字体**：`Font.GetDefault()` 返回随包内置的 **仿宋**（`src/Ofd.Font/Assets/FangSong/FangSong_GB2312.ttf`，
-构建时复制到输出 `Assets/FangSong`），排版时自动内嵌：
+**库级默认字体**：`Font.GetDefault()` 优先使用 `src/Ofd.Font/Assets/FangSong/FangSong_GB2312.ttf`
+（构建时复制到输出 `Assets/FangSong`）。该字体为商业字体，**不随仓库分发**，需自行获取
+（见 [该目录 README](src/Ofd.Font/Assets/FangSong/README.md)）；文件缺失时回退系统宋体。
+字体随文内嵌：
 
 ```csharp
 var font = Ofd.Font.BuiltinFonts.FangSong();          // 缓存单例；缺失返回 null
@@ -201,11 +209,13 @@ var bold = Ofd.Font.BuiltinFonts.NotoSerif(bold: true);
 
 | 字体 | 文件 | 体积 | 字形 | 适用 |
 |---|---|---:|---:|---|
-| 仿宋 | `Assets/FangSong/FangSong_GB2312.ttf` | 3.8 MB | 7,541 | 中文正文，体积小（默认） |
+| 仿宋 | `Assets/FangSong/FangSong_GB2312.ttf` | 3.8 MB | 7,541 | 中文正文，体积小（需自备，默认优先） |
 | **Noto Serif SC** | `Assets/NotoSerif/NotoSerifSC-{Regular,Bold}.ttf` | 14.16 MB ×2 | 30,928 | **数字+字母混排**（税号、编号、金额），拉丁为比例字宽 |
 
 > Noto Serif SC 由 Windows 的 `NotoSerifSC-VF.ttf`（可变字体）固化出的静态实例（wght 400/700），
 > 避免阅读器对可变字体兼容性差；仅缺扩展 B 区 `𠮷`。
+>
+> 仓库仅内置可自由再分发的 Noto Serif SC（SIL OFL 1.1）；仿宋为商业字体，需使用者自备。
 
 **体积与兼容性的取舍（已决策）**：本库默认**内嵌完整字体**，单份文档因此比"只写字体名"的实现大得多
 （仿宋 2.4 MB / Noto Serif SC 18 MB）。这是有意的取舍：
@@ -249,8 +259,8 @@ Noto Serif SC 的拉丁为比例字宽（`M`=3.9mm、`1`=1.88mm），间隙分�
 → 多 199 页仅增加 **110 KB**（约 0.55 KB/页）；字体文件每份文档只嵌入一次。
 同一字体被多个 `Font` 定义引用时也只嵌入一次（按文件去重）。
 
-- **跨平台确定性**：Linux 容器通常没装中文字体，内置字体保证生成结果一致（不依赖 `fc-list`）
-- **回退链**：Noto Serif SC → 内置仿宋 → 系统宋体
+- **跨平台确定性**：Linux 容器通常没装中文字体，内置/自备字体保证生成结果一致（不依赖 `fc-list`）
+- **回退链**：`Font.GetDefault()` = 自备仿宋 → 系统宋体；Noto Serif SC 通过 `BuiltinFonts.NotoSerif()` 显式指定
 - **生僻字预案**：仿宋覆盖 GB2312（6763 汉字），`¥ ㎡ ℉ 𠮷 龘 犇 垚` 等不在其中；
   遇到时换覆盖更全的**完整**字体（如 Noto Serif SC），**不要用子集**（见下表）
 
@@ -342,6 +352,11 @@ dotnet run --project tools\InvoiceDemo -c Release -- --seal-type 1   # 单位公
 
 ## 与 Java 版本的对拍
 
+> **仓库范围说明**：`tools/javaprobe`、`tools/SignProbe`、`tools/InvoiceDemo`、`tools/fonts`
+> 属于开发仓库（与 `ofdrwJava/` 参考源码同仓），**不在 `ofdrwNet` 独立发布包内**；
+> 本目录只自带 `tools/Smoke`。独立发布时，Java 对拍基线已随
+> `tests/Ofd.Tests/TestData/java-*-golden.txt` 提供，可直接复核。
+
 仓库内置 `tools/javaprobe/Probe.java`：用 Maven 构建的 ofdrw（JDK 21）生成同场景产物，导出结构签名作为基线
 （`tests/Ofd.Tests/TestData/java-*-golden.txt`），由 `LayoutArchiveGoldenTests` 中的对拍测试逐字段比对。
 
@@ -389,9 +404,9 @@ java -cp "<cp>;tools\javaprobe\classes" Probe validate tools\javaprobe\out\cs-se
 |---|---|
 | **JBIG2 解码** | SkiaSharp 不内置 JBIG2 解码器，`ImageUtils.ReadJb2` 抛 `NotSupportedException` |
 | **SES 电子签章深度解析** | `DLOFDReader`（旧版、已标注过时）不解析 STAMP 结构，签章注释返回空列表 |
-| **字体度量** | 默认内置仿宋（发票演示用内置 Noto Serif SC）；均随包分发，跨平台一致 |
+| **字体度量** | 默认优先自备仿宋；缺失时回退系统宋体。Noto Serif SC（OFL）随仓库分发；仿宋需自备 |
 | **仿宋的 ASCII 字宽** | 等宽 0.5em，字母（如 `M`）墨迹接近满格 → 数字后紧跟字母时视觉偏挤；可改用 Noto Serif SC，或开 `OpticalKerning`（仅画布文本） |
-| **字体子集化** | 数科等阅读器对 Noto 子集字体渲染异常（字符叠加），已回退为系统字体/完整字体；`tools/fonts/make_subsets.py` 仅供实验 |
+| **字体子集化** | 数科等阅读器对 Noto 子集字体渲染异常（字符叠加），已回退为系统字体/完整字体；`tools/fonts/make_subsets.py` 仅供实验（开发仓库工具，不在独立发布包内） |
 | **归并文档的 DocType** | `OFDMerger` 产出为新建文档（`DocType=OFD`），需再转换一次才符合 OFD-A |
 | **示例印章的自签名** | ofdrw 测试资源 `SESealData.DER`（证书 2018~2019、名称「测试单位名称 合同专用章」）**印章自签名无效**，数科版式会提示「签章无效」；该印章仅用于结构对拍。C# 侧 `SignProbe`/`SignTests` 自建印章自签名有效（证书为自签，阅读器可能提示「证书不受信」） |
 
@@ -404,3 +419,18 @@ src/
 tests/Ofd.Tests/           单元 / 集成 / golden 测试
 tools/Smoke/               最小控制台验证程序（不启动 testhost）
 ```
+
+## 许可与第三方声明
+
+- 本项目以 **Apache License 2.0** 发布，全文见 [LICENSE](LICENSE)。
+- 本项目是 [ofdrw](https://github.com/ofdrw/ofdrw)（Apache License 2.0）的 .NET 移植。
+  上游归属声明、修改说明（Apache-2.0 第 4 条）见 [NOTICE](NOTICE)。
+- 依赖组件与内置字体的许可证、版权声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)：
+  - BouncyCastle.Cryptography（MIT）、SkiaSharp（MIT）；
+  - Noto Serif SC（SIL OFL 1.1），许可证随字体存放于
+    `src/Ofd.Font/Assets/NotoSerif/OFL.txt` 并复制到输出目录。
+- **商业字体提示**：`FangSong_GB2312.ttf`（Copyright GreatWall Computer Co. 1994）
+  不附带再分发许可，不得提交到公开仓库或随产品分发，仓库已移除该文件。
+  需要时请自行获取并放到 `src/Ofd.Font/Assets/FangSong/`，
+  说明见 [该目录 README](src/Ofd.Font/Assets/FangSong/README.md)。
+- `ofdrw` / `OFDRW` 为上游项目名称，本项目不使用其名称暗示官方认可或背书。
