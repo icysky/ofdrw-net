@@ -1,6 +1,6 @@
 # 移植说明（ofdrw → ofdrwNet）
 
-本文说明 ofdrwNet 的来源、与上游 [ofdrw](https://github.com/ofdrw/ofdrw) 的差异
+本文说明 ofdrwNet 的来源、与上游 [ofdrw](https://gitee.com/ofdrw/ofdrw) 的差异
 （新增 / 修改 / 移除），同时作为 Apache License 2.0 第 4(b) 条「标注修改」的说明。
 
 上游归属与版权声明见 [NOTICE](NOTICE)，许可证全文见 [LICENSE](LICENSE)，
@@ -11,7 +11,7 @@
 | 项 | 内容 |
 |---|---|
 | 上游项目 | OFD Reader & Writer (ofdrw) |
-| 上游地址 | https://github.com/ofdrw/ofdrw |
+| 上游地址 | https://gitee.com/ofdrw/ofdrw（作者 Gitee 同步仓库，优先）<br>https://github.com/ofdrw/ofdrw（原始仓库） |
 | 上游版本 | **2.4.0**（`ofdrwJava/pom.xml`） |
 | 上游许可证 | Apache License 2.0 |
 | 本项目 | ofdrwNet，C# / .NET 10 |

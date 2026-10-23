@@ -3,7 +3,8 @@ Copyright 2026 ofdrwNet contributors
 
 This product is a .NET port of OFD Reader & Writer (ofdrw):
 
-    https://github.com/ofdrw/ofdrw
+    https://gitee.com/ofdrw/ofdrw      (Gitee mirror, primary reference)
+    https://github.com/ofdrw/ofdrw     (original repository)
     Copyright the ofdrw authors
     Licensed under the Apache License, Version 2.0
 

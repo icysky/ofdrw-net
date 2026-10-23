@@ -2,7 +2,7 @@
 
 本项目（ofdrwNet）自身以 **Apache License 2.0** 发布，全文见 [LICENSE](LICENSE)。
 
-本项目是 [ofdrw](https://github.com/ofdrw/ofdrw)（Apache License 2.0）的 .NET 移植。
+本项目是 [ofdrw](https://gitee.com/ofdrw/ofdrw)（Apache License 2.0）的 .NET 移植。
 上游归属声明与修改说明见 [NOTICE](NOTICE)。上游原始代码与其 LICENSE 位于同一仓库的
 `ofdrwJava/` 目录（如果发布范围包含该目录）。
 

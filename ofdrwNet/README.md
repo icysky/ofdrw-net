@@ -1,6 +1,6 @@
 ﻿# Ofd.Net
 
-[ofdrw](https://github.com/ofdrw/ofdrw)（Java）的 **.NET 10** 移植：OFD 文件的读取、编辑、排版生成、数字签名、加密、OFD-A 归档转换与文档合并。
+[ofdrw](https://gitee.com/ofdrw/ofdrw)（Java）的 **.NET 10** 移植：OFD 文件的读取、编辑、排版生成、数字签名、加密、OFD-A 归档转换与文档合并。
 
 > 与上游的详细差异（来源版本、模块映射、新增 / 修改 / 移除）见
 > [PORTING-NOTES.md](PORTING-NOTES.md)；许可与第三方声明见 [LICENSE](LICENSE)、[NOTICE](NOTICE)。
@@ -423,7 +423,8 @@ tools/Smoke/               最小控制台验证程序（不启动 testhost）
 ## 许可与第三方声明
 
 - 本项目以 **Apache License 2.0** 发布，全文见 [LICENSE](LICENSE)。
-- 本项目是 [ofdrw](https://github.com/ofdrw/ofdrw)（Apache License 2.0）的 .NET 移植。
+- 本项目是 [ofdrw](https://gitee.com/ofdrw/ofdrw)（Apache License 2.0）的 .NET 移植
+  （原始仓库：[GitHub](https://github.com/ofdrw/ofdrw)）。
   上游归属声明、修改说明（Apache-2.0 第 4 条）见 [NOTICE](NOTICE)。
 - 依赖组件与内置字体的许可证、版权声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)：
   - BouncyCastle.Cryptography（MIT）、SkiaSharp（MIT）；
