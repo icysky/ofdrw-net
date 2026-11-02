@@ -10,6 +10,7 @@
     <Project Path="src/Ofd.Reader/Ofd.Reader.csproj" />
     <Project Path="src/Ofd.Sign/Ofd.Sign.csproj" />
     <Project Path="src/Ofd.Tool/Ofd.Tool.csproj" />
+    <Project Path="src/OfdNet/OfdNet.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Ofd.Tests/Ofd.Tests.csproj" />
