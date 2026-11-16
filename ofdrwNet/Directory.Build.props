@@ -8,7 +8,7 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <InvariantGlobalization>false</InvariantGlobalization>
 
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
     <Product>ofdrwNet</Product>
     <Description>OFDRW 2.4.x 的 .NET 10 移植（生成/解析/编辑/签章/加密/OFD-A 归档）</Description>
 

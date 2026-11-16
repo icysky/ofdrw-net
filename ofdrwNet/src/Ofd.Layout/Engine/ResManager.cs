@@ -28,6 +28,9 @@ public class ResManager
     /// <summary>资源内容哈希 → 对象 ID（用于复用相同资源）。</summary>
     private readonly Dictionary<int, ST_ID> _resObjHash = new();
 
+    /// <summary>字体源文件 → 容器内资源路径；避免逐字 FillText 反复复制/比对大字体文件。</summary>
+    private readonly Dictionary<string, string> _fontFileCache = new(StringComparer.Ordinal);
+
     private readonly AtomicCounter _maxUnitId;
     private readonly OFDDir? _root;
     private DocDir _docDir;
@@ -172,9 +175,14 @@ public class ResManager
         string? fontFile = font.GetFontFile();
         if (fontFile != null && font.IsEmbeddable())
         {
-            // 字体文件加入文档容器
-            string added = _docDir.AddResourceWithPath(fontFile)
-                           ?? throw new IOException("字体文件加入失败: " + fontFile);
+            // 字体文件加入文档容器；同一字体在逐字 FillText 时会被反复引用，
+            // 必须缓存源路径到容器路径的映射。否则每次都会重新复制/逐字节比较大字体文件。
+            if (!_fontFileCache.TryGetValue(fontFile, out string? added))
+            {
+                added = _docDir.AddResourceWithPath(fontFile)
+                        ?? throw new IOException("字体文件加入失败: " + fontFile);
+                _fontFileCache[fontFile] = added;
+            }
 
             string filename = Path.GetFileName(added);
             // 资源相对路径不是 Res 时使用绝对路径
