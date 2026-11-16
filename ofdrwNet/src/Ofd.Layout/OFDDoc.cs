@@ -9,6 +9,7 @@ using Ofd.Layout.Engine;
 using Ofd.Layout.Element;
 using Ofd.Layout.Exceptions;
 using Ofd.Layout.Handler;
+using Ofd.Font.Subset;
 using Ofd.Pkg;
 using Ofd.Pkg.Container;
 using Ofd.Reader;
@@ -69,6 +70,9 @@ public class OFDDoc : IDisposable
 
     /// <summary>注释渲染器（仅在需要时初始化）。</summary>
     private AnnotationRender? _annotationRender;
+
+    /// <summary>字体子集化选项；为 null 时保持完整字体嵌入。</summary>
+    private FontSubsetOptions? _fontSubsetOptions;
 
     /// <summary>在指定路径创建 OFD 文件。</summary>
     public OFDDoc(string outPath) : this()
@@ -201,6 +205,16 @@ public class OFDDoc : IDisposable
 
     /// <summary>获取页面样式（副本）。</summary>
     public PageLayout GetPageLayout() => _pageLayout.Clone();
+
+    /// <summary>
+    /// 启用字体子集化。生成完成后扫描页面文本，按字体资源裁剪未使用字形。
+    /// <para>仅支持输出到文件路径；签名/加密 OFD 会拒绝处理。</para>
+    /// </summary>
+    public OFDDoc EnableFontSubsetting(FontSubsetOptions? options = null)
+    {
+        _fontSubsetOptions = options ?? new FontSubsetOptions();
+        return this;
+    }
 
     /// <summary>加入流式布局元素。</summary>
     public OFDDoc Add(Div item)
@@ -456,8 +470,10 @@ public class OFDDoc : IDisposable
             // 6) 打包
             if (_outPath != null)
             {
-                using var fs = File.Create(_outPath);
-                _ofdDir.Jar(fs);
+                using (var fs = File.Create(_outPath))
+                {
+                    _ofdDir.Jar(fs);
+                }
             }
             else if (_outStream != null)
             {
@@ -466,6 +482,17 @@ public class OFDDoc : IDisposable
             else
             {
                 throw new ArgumentException("OFD文档输出地址错误或没有设置输出流");
+            }
+
+            // 7) 字体子集化（仅文件输出；必须在打包并关闭文件之后）
+            if (_fontSubsetOptions != null)
+            {
+                if (_outPath == null)
+                {
+                    throw new InvalidOperationException("字体子集化仅支持输出到文件路径。");
+                }
+
+                OfdFontSubsetter.SubsetInPlace(_outPath, _fontSubsetOptions);
             }
         }
         finally

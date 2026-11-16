@@ -23,7 +23,7 @@ dotnet add package OfdNet.Layout     # 排版生成
 dotnet add package OfdNet.Sign       # 数字签名 / 签章
 dotnet add package OfdNet.Crypto     # 加密 / 解密
 dotnet add package OfdNet.Gm         # SM2 / SM3 / SES 国密结构
-dotnet add package OfdNet.Font       # 字体度量
+dotnet add package OfdNet.Font       # 字体度量 / 字体子集化
 dotnet add package OfdNet.Archive    # OFD-A 检查与转换
 dotnet add package OfdNet.Tool       # 合并、页面删除等工具
 ```
@@ -61,6 +61,33 @@ using Ofd.Reader.Keyword;
 
 var hits = KeywordExtractor.GetKeyWordPositionList(reader, "关键词");
 ```
+
+### 字体子集化
+
+`OfdNet.Font` 提供纯 C# 的 TrueType 字体子集化，不依赖 Python/fontTools：
+
+```csharp
+using Ofd.Font.Subset;
+using Ofd.Layout;
+
+// 方式一：生成时自动按页面文本裁剪字体
+using var doc = new OFDDoc("out.ofd");
+doc.EnableFontSubsetting();
+doc.Add(new Paragraph("通讯费发票……", 5));
+
+// 方式二：对已有 OFD 原地/另存子集化
+var result = OfdFontSubsetter.SubsetFile("in.ofd", "out-subset.ofd");
+
+// 方式三：只处理字体文件
+var fontResult = FontSubsetter.SubsetToFile("font.ttf", "实际文本", "font.subset.ttf");
+```
+
+限制：
+
+- 仅支持 **TrueType `glyf` 字体（TTF）**；CFF/OTF、TTC 暂不支持；
+- `OFDDoc.EnableFontSubsetting()` 仅支持输出到文件路径；
+- 签名或加密的 OFD 拒绝处理，避免破坏签名；
+- 字体子集只覆盖实际出现的字符，新增字符需重新生成或使用完整字体。
 
 ### OFD-A 检查与转换
 

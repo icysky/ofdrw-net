@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using Ofd.Archive.Convert;
+using Ofd.Font.Subset;
 using V1 = Ofd.Gm.Ses.V1;
 using V4 = Ofd.Gm.Ses.V4;
 using Ofd.Layout;
@@ -30,7 +31,7 @@ double sealAlpha = 0.7d;
 int sealType = 4;
 bool flatten = false;
 double wmFontSize = 4.5d;
-bool subset = false;
+bool subset = true;
 
 bool watermark = true;
 bool opticalKerning = false;
@@ -322,7 +323,7 @@ static string CollectChars(string ofdPath)
     return sb.ToString();
 }
 
-/// <summary>用 fontTools 子集化两套字体；失败时回退到原字体。</summary>
+/// <summary>用纯 C# 子集化两套字体；失败时回退到原字体。</summary>
 static (string Body, string Title) PrepareSubsets(string outDir, string bodySrc, string titleSrc, string charset)
 {
     string dir = Path.Combine(outDir, "fonts");
@@ -336,8 +337,8 @@ static (string Body, string Title) PrepareSubsets(string outDir, string bodySrc,
 
     try
     {
-        SubsetOne(bodySrc, charFile, bodyOut);
-        SubsetOne(titleSrc, charFile, titleOut);
+        FontSubsetter.SubsetToFile(bodySrc, charset, bodyOut);
+        FontSubsetter.SubsetToFile(titleSrc, charset, titleOut);
 
         Console.WriteLine($"   子集字体: body={new FileInfo(bodyOut).Length / 1024} KB, title={new FileInfo(titleOut).Length / 1024} KB");
         return (bodyOut, titleOut);
@@ -345,36 +346,8 @@ static (string Body, string Title) PrepareSubsets(string outDir, string bodySrc,
     catch (Exception ex)
     {
         Console.WriteLine("   [警告] 字体子集化失败，改用原字体: " + ex.Message);
-
-        // 注：不再回退到内置 Noto 子集——实测数科等阅读器对子集字体渲染异常（字符叠加）。
         return (bodySrc, titleSrc);
     }
-}
-
-static void SubsetOne(string src, string charFile, string dst)
-{
-    var psi = new ProcessStartInfo("python")
-    {
-        RedirectStandardOutput = true,
-        RedirectStandardError = true,
-        UseShellExecute = false,
-    };
-    psi.ArgumentList.Add("-m");
-    psi.ArgumentList.Add("fontTools.subset");
-    psi.ArgumentList.Add(src);
-    psi.ArgumentList.Add("--text-file=" + charFile);
-    psi.ArgumentList.Add("--output-file=" + dst);
-    psi.ArgumentList.Add("--layout-features=*");
-    psi.ArgumentList.Add("--glyph-names");
-    psi.ArgumentList.Add("--symbol-cmap");
-    psi.ArgumentList.Add("--legacy-cmap");
-    psi.ArgumentList.Add("--notdef-glyph");
-    psi.ArgumentList.Add("--recommended-glyphs");
-
-    using var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 python");
-    string err = proc.StandardError.ReadToEnd();
-    proc.WaitForExit(120000);
-    if (proc.ExitCode != 0) throw new InvalidOperationException(err);
 }
 
 static int RunRideDemo(string bodyFontPath, string sealPath, string outDir, double sealAlpha, bool flatten, int sealType)

@@ -227,8 +227,12 @@ var bold = Ofd.Font.BuiltinFonts.NotoSerif(bold: true);
 | OFD-A 合规 | 检查器报 `FONT_SUBSET`（要求嵌入） | 通过 |
 | 排版确定性 | 差（字体版本不同则宽度不同） | 强 |
 
-> 需要极小体积时可改用「不嵌字体」写法（`Font` 不带字体文件），但要自行承担上述代价；
-> 不建议用字体子集：实测数科等阅读器渲染异常（字符叠加）。
+> 需要更小体积时使用字体子集化。`InvoiceDemo` 默认开启（`--no-subset` 可关闭），
+> 子集化失败会自动回退完整字体。
+>
+> 子集化必须保留 glyph id（`--retain-gids`），并保留完整的 `cmap/hmtx/GSUB/GPOS/name`；
+> 早期不带 `--retain-gids` 的方案会导致数科等阅读器字符叠加，已废弃。
+> 子集只包含实际用到的字符，出现新字符时需要重新生成子集，或改用完整字体。
 
 **光学字距（可选，默认关闭）**：`DrawContext.OpticalKerning = true`（演示：`--optical-kerning`）
 让 ASCII 按「字形墨迹宽 + 字号 12% 间隙」推进，修正等宽字体中数字/字母间隙不均：
@@ -249,7 +253,7 @@ var bold = Ofd.Font.BuiltinFonts.NotoSerif(bold: true);
 而 `M` 的墨迹宽达 1.922mm → 紧跟数字时只剩 0.26mm 间隙，视觉上「字母挤在数字后面」。
 Noto Serif SC 的拉丁为比例字宽（`M`=3.9mm、`1`=1.88mm），间隙分布均匀。
 
-**体积是固定成本，与文字量无关**（实测 4mm 字号、14MB 字体）：
+**体积**（完整字体模式，实测 4mm 字号、14MB 字体）：
 
 | 文档 | 页数 | 产物体积 |
 |---|---:|---:|
@@ -259,36 +263,60 @@ Noto Serif SC 的拉丁为比例字宽（`M`=3.9mm、`1`=1.88mm），间隙分�
 → 多 199 页仅增加 **110 KB**（约 0.55 KB/页）；字体文件每份文档只嵌入一次。
 同一字体被多个 `Font` 定义引用时也只嵌入一次（按文件去重）。
 
+> **子集模式**（`InvoiceDemo` 默认）：只嵌入实际字符，正文 + 标题各约 **367 KB**；
+> 同一份发票 `invoice-plain.ofd` 约 **88 KB**。带 1.5MB 扫描印章的签章版约 **1.5 MB**。
+
 - **跨平台确定性**：Linux 容器通常没装中文字体，内置/自备字体保证生成结果一致（不依赖 `fc-list`）
 - **回退链**：`Font.GetDefault()` = 自备仿宋 → 系统宋体；Noto Serif SC 通过 `BuiltinFonts.NotoSerif()` 显式指定
 - **生僻字预案**：仿宋覆盖 GB2312（6763 汉字），`¥ ㎡ ℉ 𠮷 龘 犇 垚` 等不在其中；
-  遇到时换覆盖更全的**完整**字体（如 Noto Serif SC），**不要用子集**（见下表）
+  子集只覆盖实际字符，出现新字符需重新生成子集，或改用完整字体。
 
 ```powershell
-# 指定任意字体文件（会整包嵌入产物）
+# 指定任意字体文件（默认子集嵌入；加 --no-subset 可整包嵌入）
 dotnet run --project tools\InvoiceDemo -c Release -- `
   --body-font "E:\...\某字体.ttf" --title-font "E:\...\某字体.ttf"
 ```
 
 > 字体版权归原厂商所有，随包分发（尤其对外发布 NuGet）前请确认已获授权。
 
-**为什么不用 Noto / 不做字体子集化**（实测记录，避免重复踩坑）：
+**子集化结论（2026-11 复测）**：
 
-| 方案 | 体积 | 数科版式渲染 |
-|---|---:|---|
-| 完整 Noto Sans SC | 19 MB/份 | ❌ 字符叠加 |
-| Noto GBK 子集 | 8.6 MB/份 | ❌ 字符叠加 |
-| Noto GB2312 子集 | 2.8 MB/份 | ❌ 字符叠加 |
-| Noto 子集（`--retain-gids`） | 8.5 MB/份 | ❌ 字符叠加 |
-| 仿宋（内置，整包） | 2.4 MB/份 | ✅ 正常 |
+| 方案 | 结果 |
+|---|---|
+| 早期不下 `--retain-gids` 的子集 | ❌ 字符叠加 |
+| `--retain-gids` + 保留 `cmap/hmtx/GSUB/GPOS/name` | ✅ 通过复杂表格、印章、通讯发票样本 |
+| 完整字体 | ✅ 正常 |
 
-排查结论：生成物除了字体文件之外**逐字节一致**（TextObject 数量、X/Y、`DeltaX`、水印 `CTM`/`Alpha` 全同），
-子集字体也不缺字、`unitsPerEm`/`hhea`/`OS/2` 与原版一致；差异只在字体文件被阅读器解析的方式上。
-因此**当前不使用 Noto、也不做子集化**，统一走系统字体/常见中文字体整包嵌入。
+早期“子集必然字符叠加”的结论不完整，原因有两个：
 
-> 若后续需要确定性排版或更小体积：优先换体积较小的**完整**中文字体（如仿宋 3.8 MB），
-> 并在目标阅读器（数科/OFD 阅读器等）实测后再上线；`tools/fonts/` 下的 `inspect_font.py`
-> （字符覆盖检查）与 `make_subsets.py`（生成子集，**仅供实验**）保留。
+1. 测试样本的 `DeltaX` 按 `FontName` 回落到系统字体，度量不是嵌入字体的；
+2. 子集字符集只包含简单样本，复杂文本缺字后按 `.notdef` 宽度推进。
+
+修正测试后，保留 glyph id 的子集在数科等阅读器中正常。`tools/fonts/inspect_font.py`（字符覆盖检查）
+与 `make_subsets.py`（实验脚本）保留；`tools/FontSubsetTest` 用于复杂表格、印章、发票样本回归。
+
+**纯 C# 子集 API**（`Ofd.Font.Subset`，不依赖 Python）：
+
+```csharp
+using Ofd.Font.Subset;
+using Ofd.Layout;
+
+// 生成时自动裁剪
+using var doc = new OFDDoc("out.ofd");
+doc.EnableFontSubsetting();
+doc.Add(new Paragraph("通讯费发票……", 5));
+
+// 已有 OFD 后处理
+var result = OfdFontSubsetter.SubsetFile("in.ofd", "out-subset.ofd");
+
+// 只处理字体文件
+var fontResult = FontSubsetter.SubsetToFile("font.ttf", "实际字符", "font.subset.ttf");
+```
+
+- 仅支持 TrueType `glyf` 字体；CFF/OTF、TTC 暂不支持；
+- `EnableFontSubsetting()` 仅支持输出到文件路径；
+- 签名/加密 OFD 会拒绝处理，避免破坏签名；
+- 子集只覆盖实际字符，新增字符需重新生成或使用完整字体。
 
 字体覆盖检查（选字体时用）：
 
