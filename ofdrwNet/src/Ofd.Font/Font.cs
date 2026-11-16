@@ -69,6 +69,20 @@ public class Font
         _familyName = familyName;
         _fontFile = fontFile;
         _printableAsciiWidthMap = printableAsciiWidthMap;
+
+        // 有字体文件时尽量加载 typeface，供 FontSetting 直接度量。
+        // 这里保持“文件不存在不抛异常”的兼容行为，加载失败则回退到按名称查系统字体。
+        if (!string.IsNullOrWhiteSpace(fontFile) && File.Exists(fontFile))
+        {
+            try
+            {
+                _fontObj = SKTypeface.FromFile(fontFile);
+            }
+            catch
+            {
+                _fontObj = null;
+            }
+        }
     }
 
     /// <summary>是否存在预设的字符宽度映射表。</summary>

@@ -206,11 +206,23 @@ public class FontSetting : ITextFontInfo
     /// <summary>字符所占空间（mm）。</summary>
     public TextBounds Box(char c)
     {
-        // 有预设宽度映射表 → 查表
+        // 有预设宽度映射表 → 查表（调用方显式控制推进宽度时，优先尊重映射表）
         if (_fontObj.HasWidthMath())
             return new TextBounds(_fontObj.GetCharWidthScale(c) * _fontSize, _fontSize);
 
-        // 否则按字体度量（Skia）
+        // 有字体文件/Typeface 时直接用嵌入字体度量。
+        // 不能按 FontName 去系统字体里找：子集字体的 FontName 通常不存在，
+        // 回退到默认字体后会把所有字都算成 0.5em/1em，导致 DeltaX 错误、字符粘连。
+        SkiaSharp.SKTypeface? typeface = _fontObj.GetFontObj();
+        if (typeface != null)
+        {
+            using var skFont = new SKFont(typeface, (float)_fontSize);
+            float width = skFont.MeasureText(c.ToString());
+            var metrics = skFont.Metrics;
+            return new TextBounds(width, metrics.Descent - metrics.Ascent + metrics.Leading);
+        }
+
+        // 最后才按 FontName/FamilyName 查系统字体
         return EnvFont.StrBounds(_fontObj.GetName(), _fontObj.GetFamilyName(), c.ToString(), _fontSize);
     }
 

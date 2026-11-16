@@ -4,6 +4,7 @@ using Ofd.Core.PageDescription.DrawParam;
 using Ofd.Layout.Element.Canvas;
 using Ofd.Layout.Engine;
 using Ofd.Pkg.Container;
+using SkiaSharp;
 using Xunit;
 
 namespace Ofd.Tests.Layout;
@@ -85,6 +86,29 @@ public class CanvasFontAndMeasureTests : IDisposable
         var simsun = new FontSetting(12, Ofd.Font.FontName.SimSun.Font());
         Assert.True(simsun.CharWidth('中') > 0);
         Assert.True(simsun.Box('中').Height > 0);
+    }
+
+    [Fact]
+    public void Font_setting_box_uses_embedded_typeface_before_system_lookup()
+    {
+        string? path = BuiltinFonts.NotoSerifPath();
+        Assert.NotNull(path);
+
+        // 字体名故意不存在：旧实现会回退到系统默认字体，宽度与嵌入字体文件不一致。
+        var embedded = new Ofd.Font.Font("不存在的字体名", "不存在的字体族", path, null);
+        Assert.NotNull(embedded.GetFontObj());
+
+        var setting = new FontSetting(5, embedded);
+        using var typeface = SKTypeface.FromFile(path);
+        using var skFont = new SKFont(typeface, 5);
+        double expected = skFont.MeasureText("A");
+
+        Assert.Equal(expected, setting.Box('A').Width, 3);
+        Assert.True(setting.Box('A').Height > 0);
+
+        var body = TextMeasureTool.MeasureWidth("12A", setting);
+        Assert.Equal(setting.CharWidth('1'), body.Offset[0], 6);
+        Assert.Equal(setting.CharWidth('2'), body.Offset[1], 6);
     }
 
     [Fact]

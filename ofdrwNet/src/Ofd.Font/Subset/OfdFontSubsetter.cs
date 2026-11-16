@@ -37,6 +37,17 @@ public static class OfdFontSubsetter
         @"^(Doc_\d+)/",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>在内存中对 OFD 字节做字体子集化，不产生磁盘临时文件。</summary>
+    public static byte[] Subset(byte[] input, FontSubsetOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        using var inputStream = new MemoryStream(input, writable: false);
+        using var outputStream = new MemoryStream(Math.Max(input.Length / 8, 4096));
+        SubsetCore(inputStream, outputStream, input.Length, options ?? new FontSubsetOptions());
+        return outputStream.ToArray();
+    }
+
     /// <summary>对 OFD 文件做字体子集化，写入目标文件。</summary>
     public static OfdFontSubsetResult SubsetFile(
         string inputPath,
@@ -57,7 +68,17 @@ public static class OfdFontSubsetter
         string tempPath = fullOutput + ".subset-" + Guid.NewGuid().ToString("N")[..8];
         try
         {
-            var result = SubsetCore(fullInput, tempPath, options ?? new FontSubsetOptions());
+            OfdFontSubsetResult result;
+            using (var inputStream = File.OpenRead(fullInput))
+            using (var outputStream = File.Create(tempPath))
+            {
+                result = SubsetCore(
+                    inputStream,
+                    outputStream,
+                    inputStream.Length,
+                    options ?? new FontSubsetOptions());
+            }
+
             File.Move(tempPath, fullOutput, overwrite: true);
             return result;
         }
@@ -77,13 +98,12 @@ public static class OfdFontSubsetter
         => SubsetFile(path, path, options);
 
     private static OfdFontSubsetResult SubsetCore(
-        string inputPath,
-        string outputPath,
+        Stream inputStream,
+        Stream outputStream,
+        long originalSize,
         FontSubsetOptions options)
     {
-        long originalSize = new FileInfo(inputPath).Length;
-
-        using var input = ZipFile.OpenRead(inputPath);
+        using var input = new ZipArchive(inputStream, ZipArchiveMode.Read, leaveOpen: true);
         if (input.Entries.Any(entry => SignedEntryPattern.IsMatch(entry.FullName)))
         {
             throw new NotSupportedException("签名或加密的 OFD 不支持字体子集化。");
@@ -158,7 +178,7 @@ public static class OfdFontSubsetter
             processedFonts.Add(fontEntry.FullName);
         }
 
-        using (var output = ZipFile.Open(outputPath, ZipArchiveMode.Create))
+        using (var output = new ZipArchive(outputStream, ZipArchiveMode.Create, leaveOpen: true))
         {
             foreach (var entry in input.Entries)
             {
@@ -195,7 +215,7 @@ public static class OfdFontSubsetter
             FontCount = processedFonts.Count,
             Fonts = processedFonts,
             OriginalSize = originalSize,
-            SubsetSize = new FileInfo(outputPath).Length,
+            SubsetSize = outputStream.CanSeek ? outputStream.Length : 0,
         };
     }
 

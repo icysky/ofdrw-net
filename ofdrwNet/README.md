@@ -309,6 +309,9 @@ doc.Add(new Paragraph("通讯费发票……", 5));
 // 已有 OFD 后处理
 var result = OfdFontSubsetter.SubsetFile("in.ofd", "out-subset.ofd");
 
+// 内存中处理，不产生磁盘临时文件
+byte[] subsetBytes = OfdFontSubsetter.Subset(File.ReadAllBytes("in.ofd"));
+
 // 只处理字体文件
 var fontResult = FontSubsetter.SubsetToFile("font.ttf", "实际字符", "font.subset.ttf");
 ```

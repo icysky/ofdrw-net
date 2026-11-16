@@ -140,6 +140,45 @@ public class FontSubsetterTests
     }
 
     [Fact]
+    public void Ofd_font_subsetter_works_in_memory()
+    {
+        string? fontPath = BuiltinFonts.NotoSerifPath();
+        Assert.NotNull(fontPath);
+
+        string sourceOfd = TempPath(".ofd");
+        string subsetOfd = TempPath(".ofd");
+        try
+        {
+            var embeddedFont = Ofd.Font.Font.FromFile("Noto Serif SC", fontPath);
+            using (var doc = new OFDDoc(sourceOfd))
+            {
+                doc.Add(new Paragraph(SampleText, 5).SetDefaultFont(embeddedFont, true));
+            }
+
+            byte[] original = File.ReadAllBytes(sourceOfd);
+            byte[] subset = OfdFontSubsetter.Subset(original);
+            File.WriteAllBytes(subsetOfd, subset);
+
+            Assert.True(subset.Length < original.Length);
+            using (var reader = new OFDReader(subsetOfd))
+            {
+                Assert.NotNull(reader.GetPage(1));
+            }
+
+            using var zip = ZipFile.OpenRead(subsetOfd);
+            ZipArchiveEntry? fontEntry = zip.Entries.FirstOrDefault(e =>
+                e.FullName.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase));
+            Assert.NotNull(fontEntry);
+            Assert.True(fontEntry.Length < new FileInfo(fontPath).Length);
+        }
+        finally
+        {
+            File.Delete(sourceOfd);
+            File.Delete(subsetOfd);
+        }
+    }
+
+    [Fact]
     public void OFDDoc_enable_font_subsetting_is_opt_in()
     {
         string? fontPath = BuiltinFonts.NotoSerifPath();
