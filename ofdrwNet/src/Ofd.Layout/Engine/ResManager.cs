@@ -232,10 +232,12 @@ public class ResManager
     }
 
     /// <summary>加入绘制参数（相同内容复用）。</summary>
+    /// <remarks>与上游一致：必须复制两次，避免画布状态中的活动节点被登记为资源后再被修改。</remarks>
     public ST_ID? AddDrawParam(CT_DrawParam? param)
     {
         if (param == null) return null;
-        return AddRawWithCache(param);
+        var detached = new CT_DrawParam(param.GetProxy().Clone());
+        return AddRawWithCache(new CT_DrawParam(detached.GetProxy().Clone()));
     }
 
     /// <summary>根据图片文件名推断格式（JPG→JPEG、TIF→TIFF）。</summary>

@@ -6,6 +6,7 @@ using Ofd.Core.BasicStructure.Res;
 using Ofd.Core.BasicStructure.Res.Resources;
 using Ofd.Core.BasicType;
 using Ofd.Core.CompositeObj;
+using Ofd.Core.Dom;
 using Ofd.Core.PageDescription.Color.ColorSpace;
 using Ofd.Core.PageDescription.DrawParam;
 using Ofd.Core.Text.Font;
@@ -35,6 +36,9 @@ public class ResourceManage
 
     /// <summary>所有资源与 ID 的映射表。</summary>
     private readonly Dictionary<string, OFDElement> _allResMap = new();
+
+    /// <summary>资源描述文件中真实的 DOM 节点（GetMultiMedias 返回的是副本，修改副本不会落盘）。</summary>
+    private readonly Dictionary<string, DomElement> _sourceResById = new(StringComparer.Ordinal);
 
     /// <summary>文档公共数据结构。</summary>
     private CT_CommonData? _commonData;
@@ -215,6 +219,45 @@ public class ResourceManage
     /// <summary>获取文档中所有媒体对象。</summary>
     public List<CT_MultiMedia> GetMultiMedias() => new(_multiMediaMap.Values);
 
+    /// <summary>读取资源描述文件中的 MediaFile（保留包内相对路径，未转绝对路径）。</summary>
+    public ST_Loc? GetSourceMediaFile(string id)
+        => _sourceResById.TryGetValue(id, out var proxy) ? new CT_MultiMedia(proxy).GetMediaFile() : null;
+
+    /// <summary>更新资源描述文件中的多媒体引用与格式（直接改真实 DOM，Flush 可落盘）。</summary>
+    public void UpdateMultiMedia(string id, ST_Loc mediaFile, string format)
+    {
+        if (!_sourceResById.TryGetValue(id, out var proxy)) return;
+        var media = new CT_MultiMedia(proxy);
+        media.SetMediaFile(mediaFile);
+        media.SetFormat(format);
+    }
+
+    /// <summary>删除资源节点中的非 OFD 命名空间子元素（直接改真实 DOM）。</summary>
+    public void RemoveNonOfdChildren(string id)
+    {
+        if (!_sourceResById.TryGetValue(id, out var proxy)) return;
+        foreach (var child in proxy.Kids.OfType<DomElement>().ToList())
+        {
+            string prefix = child.Prefix ?? "";
+            if (prefix.Length == 0 || prefix == "ofd") continue;
+            child.Detach();
+        }
+    }
+
+    /// <summary>从资源描述文件中删除资源节点（直接改真实 DOM）。</summary>
+    public void RemoveResource(string id)
+    {
+        if (!_sourceResById.TryGetValue(id, out var proxy)) return;
+        proxy.Detach();
+        _sourceResById.Remove(id);
+        _colorSpaceMap.Remove(id);
+        _drawParamMap.Remove(id);
+        _fontMap.Remove(id);
+        _multiMediaMap.Remove(id);
+        _compositeGraphicUnitMap.Remove(id);
+        _allResMap.Remove(id);
+    }
+
     /// <summary>获取文档中所有矢量图形。</summary>
     public List<CT_VectorG> GetCompositeGraphicUnits() => new(_compositeGraphicUnitMap.Values);
 
@@ -239,6 +282,8 @@ public class ResourceManage
         _fontMap.Clear();
         _multiMediaMap.Clear();
         _compositeGraphicUnitMap.Clear();
+        _allResMap.Clear();
+        _sourceResById.Clear();
 
         LoadDocRes(docBody);
         return this;
@@ -340,6 +385,7 @@ public class ResourceManage
                             string id = item.GetID()!.ToString()!;
                             _multiMediaMap[id] = item;
                             _allResMap[id] = item;
+                            _sourceResById[id] = multiMedia.GetProxy();
                         }
                         continue;
 

@@ -12,6 +12,7 @@ namespace Ofd.Layout.Element.Canvas;
 public class DrawParamCache
 {
     private CT_DrawParam? _cache;
+    private ST_ID? _cacheId;
 
     private ST_RefID? _relative;
     private double? _lineWidth;
@@ -30,11 +31,12 @@ public class DrawParamCache
         _strokeColor = new[] { 0, 0, 0 };
     }
 
-    public ST_ID? GetID() => _cache?.GetID();
+    public ST_ID? GetID() => _cacheId ?? _cache?.GetID();
 
     public DrawParamCache SetRelative(ST_RefID? relative)
     {
         _cache = null;
+        _cacheId = null;
         _relative = relative;
         return this;
     }
@@ -44,6 +46,7 @@ public class DrawParamCache
     public DrawParamCache SetLineWidth(double? lineWidth)
     {
         _cache = null;
+        _cacheId = null;
         _lineWidth = lineWidth;
         return this;
     }
@@ -53,6 +56,7 @@ public class DrawParamCache
     public DrawParamCache SetJoin(LineJoinType? join)
     {
         _cache = null;
+        _cacheId = null;
         _join = join;
         return this;
     }
@@ -62,6 +66,7 @@ public class DrawParamCache
     public DrawParamCache SetCap(LineCapType? cap)
     {
         _cache = null;
+        _cacheId = null;
         _cap = cap;
         return this;
     }
@@ -71,6 +76,7 @@ public class DrawParamCache
     public DrawParamCache SetDashOffset(double? dashOffset)
     {
         _cache = null;
+        _cacheId = null;
         _dashOffset = dashOffset;
         return this;
     }
@@ -80,6 +86,7 @@ public class DrawParamCache
     public DrawParamCache SetDashPattern(ST_Array? dashPattern)
     {
         _cache = null;
+        _cacheId = null;
         _dashPattern = dashPattern;
         return this;
     }
@@ -89,6 +96,7 @@ public class DrawParamCache
     public DrawParamCache SetMiterLimit(double? miterLimit)
     {
         _cache = null;
+        _cacheId = null;
         _miterLimit = miterLimit;
         return this;
     }
@@ -98,6 +106,7 @@ public class DrawParamCache
     public DrawParamCache SetFillColor(int[]? fillColor)
     {
         _cache = null;
+        _cacheId = null;
         _fillColor = fillColor;
         return this;
     }
@@ -107,6 +116,7 @@ public class DrawParamCache
     public DrawParamCache SetStrokeColor(int[]? strokeColor)
     {
         _cache = null;
+        _cacheId = null;
         _strokeColor = strokeColor;
         return this;
     }
@@ -116,7 +126,7 @@ public class DrawParamCache
     /// <summary>构造绘制参数并加入资源；未修改属性时复用缓存。</summary>
     public ST_ID? AddToResource(ResManager resManager)
     {
-        if (_cache != null) return _cache.GetID();
+        if (_cache != null) return GetID();
 
         var param = new CT_DrawParam();
         if (_relative != null) param.SetRelative(_relative);
@@ -131,6 +141,7 @@ public class DrawParamCache
 
         var id = resManager.AddDrawParam(param);
         _cache = param;
+        _cacheId = id;
         return id;
     }
 
@@ -139,6 +150,7 @@ public class DrawParamCache
         var that = new DrawParamCache
         {
             _cache = _cache,
+            _cacheId = _cacheId,
             _relative = _relative,
             _lineWidth = _lineWidth,
             _join = _join,

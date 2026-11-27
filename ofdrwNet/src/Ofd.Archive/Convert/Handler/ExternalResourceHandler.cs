@@ -66,6 +66,10 @@ public class ExternalResourceHandler : IArchiveHandler
             }
         }
 
-        foreach (var media in toRemove) media.GetProxy().Detach();
+        foreach (var media in toRemove)
+        {
+            var id = media.GetID()?.ToString();
+            if (id != null) resMgt.RemoveResource(id);
+        }
     }
 }

@@ -170,9 +170,19 @@ public class OFDSigner : IDisposable
             string absPath = Path.GetFullPath(file).Replace('\\', '/').Replace(sysRoot, "");
             var fileInfo = new ToDigestFileInfo(absPath, file);
 
-            // 过滤器选择需要保护的文档
-            if (_protectFileFilter != null && !_protectFileFilter(fileInfo.GetSysPath()))
-                continue;
+            // 过滤器选择需要保护的文档（与上游一致，传 OFD 虚拟容器绝对路径）
+            if (_protectFileFilter != null)
+            {
+                try
+                {
+                    if (!_protectFileFilter(fileInfo.GetAbsPath().ToString()))
+                        continue;
+                }
+                catch (Exception)
+                {
+                    // 上游对过滤器异常采取忽略语义：异常时仍纳入保护范围
+                }
+            }
 
             // 继续签章模式跳过 Signatures.xml
             if (_signMode == SignMode.ContinueSign && absPath == _signaturesLoc?.Loc)

@@ -302,4 +302,13 @@ public class SignTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => signer.Dispose());
         reader.Close();
     }
+
+    [Fact]
+    public void Sign_id_parser_matches_java_pattern()
+    {
+        Assert.Equal(12, SignIdParser.ParseIndex("s012"));
+        Assert.Equal(7, SignIdParser.ParseIndex("s7"));
+        Assert.Equal(3, SignIdParser.ParseIndex("3"));
+        Assert.Throws<FormatException>(() => SignIdParser.ParseIndex("abc"));
+    }
 }

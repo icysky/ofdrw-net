@@ -26,6 +26,7 @@ public class ImageConvertHandler : IArchiveHandler
         ("BMP", new byte[] { 0x42, 0x4D }),
         ("JBIG2", new byte[] { 0x97, 0x4A, 0x42, 0x32 }),
         ("TIFF", new byte[] { 0x49, 0x49, 0x2A, 0x00 }),
+        ("GIF", new byte[] { 0x47, 0x49, 0x46, 0x38 }),
     };
 
     public void Handle(OFDReader reader, OFDDir ofdDir)
@@ -51,8 +52,13 @@ public class ImageConvertHandler : IArchiveHandler
             string imgPath = Path.Combine(workDir, path);
             if (!File.Exists(imgPath)) continue;
 
-            string? format = DetectFormat(imgPath);
-            if (format == null || AllowedFormats.Contains(format)) continue;
+            // 魔数优先，魔数无法识别时回退到 MultiMedia 声明的 Format；
+            // 只有“不在允许列表中”的格式才进入转换，否则处理分支永远不可达。
+            string? format = DetectFormat(imgPath) ?? media.GetFormat();
+            if (string.IsNullOrWhiteSpace(format) || AllowedFormats.Contains(format)) continue;
+
+            var id = media.GetID()?.ToString();
+            if (id == null) continue;
 
             // 转为 PNG
             try
@@ -68,11 +74,11 @@ public class ImageConvertHandler : IArchiveHandler
 
                 File.Delete(imgPath);
 
-                // 更新引用
-                var parent = mediaFile.Parent();
-                string newLoc = (string.IsNullOrEmpty(parent) ? "" : parent + "/") + Path.GetFileName(pngPath);
-                media.SetMediaFile(new ST_Loc(newLoc));
-                media.SetFormat("PNG");
+                // 基于资源描述文件中的原始路径生成新引用，避免把绝对路径写回 XML。
+                string sourceLoc = resMgt.GetSourceMediaFile(id)?.ToString() ?? path;
+                string newLoc = Path.ChangeExtension(sourceLoc.Replace('/', Path.DirectorySeparatorChar), ".png")
+                    .Replace('\\', '/');
+                resMgt.UpdateMultiMedia(id, new ST_Loc(newLoc), "PNG");
             }
             catch (Exception)
             {
@@ -89,6 +95,11 @@ public class ImageConvertHandler : IArchiveHandler
             using var fs = File.OpenRead(file);
             var header = new byte[12];
             int read = fs.Read(header, 0, header.Length);
+
+            if (read >= 12
+                && header.Take(4).SequenceEqual(new byte[] { 0x52, 0x49, 0x46, 0x46 })   // RIFF
+                && header.Skip(8).Take(4).SequenceEqual(new byte[] { 0x57, 0x45, 0x42, 0x50 })) // WEBP
+                return "WEBP";
 
             foreach (var (format, magic) in Magic)
             {

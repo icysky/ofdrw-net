@@ -1,5 +1,4 @@
 using Ofd.Core.BasicStructure.Res;
-using Ofd.Core.Dom;
 using Ofd.Pkg.Container;
 using Ofd.Reader;
 
@@ -23,14 +22,9 @@ public class ImageExtensionHandler : IArchiveHandler
         {
             if (media.GetType() != MediaType.Image) continue;
 
-            var children = media.GetProxy().Kids.OfType<DomElement>().ToList();
-            foreach (var child in children)
-            {
-                string prefix = child.Prefix ?? "";
-                if (prefix.Length == 0 || prefix == "ofd") continue;
-
-                child.Detach();
-            }
+            // GetMultiMedias 返回只读副本；必须通过 ResourceManage 修改真实 DOM 才能落盘。
+            var id = media.GetID()?.ToString();
+            if (id != null) resMgt.RemoveNonOfdChildren(id);
         }
     }
 }

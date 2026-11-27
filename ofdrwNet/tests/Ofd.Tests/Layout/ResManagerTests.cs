@@ -87,6 +87,28 @@ public class ResManagerTests : IDisposable
     }
 
     [Fact]
+    public void Reused_draw_param_object_does_not_rewrite_registered_resource()
+    {
+        var (ofdDir, docDir) = NewDoc(Path.Combine(_root, "res-draw-reuse"));
+        var res = new ResManager(ofdDir, docDir, new AtomicCounter(100));
+        var param = new CT_DrawParam().SetLineWidth(1);
+
+        var id1 = res.AddDrawParam(param);
+        param.SetLineWidth(2);
+        var id2 = res.AddDrawParam(param);
+
+        Assert.NotNull(id1);
+        Assert.NotNull(id2);
+        Assert.NotEqual(id1!.Id, id2!.Id);
+
+        var drawParams = Assert.Single(res.DocRes().GetResources().OfType<DrawParams>());
+        var items = drawParams.GetDrawParams();
+        Assert.Equal(2, items.Count);
+        Assert.Equal(1d, items[0].GetLineWidth());
+        Assert.Equal(2d, items[1].GetLineWidth());
+    }
+
+    [Fact]
     public void Public_and_document_res_are_created_and_linked()
     {
         var (ofdDir, docDir) = NewDoc(Path.Combine(_root, "res2"));

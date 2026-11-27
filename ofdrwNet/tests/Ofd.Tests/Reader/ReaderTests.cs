@@ -286,4 +286,123 @@ public class ReaderTests : IDisposable
         ZipUtil.UnZipFiles(okZip, okDesc);
         Assert.True(File.Exists(Path.Combine(okDesc, "Doc_0", "Document.xml")));
     }
+
+    [Fact]
+    public void ZipUtil_blocks_sibling_prefix_traversal()
+    {
+        string desc = Path.Combine(_root, "unzip-sibling");
+        string sibling = desc + "X";
+        string zipPath = Path.Combine(_root, "sibling.zip");
+        using (var fs = File.Create(zipPath))
+        using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+        {
+            var e = zip.CreateEntry("../" + Path.GetFileName(sibling) + "/evil.txt");
+            using var s = e.Open();
+            s.WriteByte(1);
+        }
+
+        Assert.Throws<IOException>(() => ZipUtil.UnZipFiles(zipPath, desc));
+        Assert.False(File.Exists(Path.Combine(sibling, "evil.txt")));
+    }
+
+    [Fact]
+    public void ZipUtil_accepts_gbk_charset()
+    {
+        try
+        {
+            ZipUtil.SetDefaultCharset("GBK");
+            Assert.StartsWith("gb", ZipUtil.GetDefaultCharset());
+        }
+        finally
+        {
+            ZipUtil.SetDefaultCharset("UTF-8");
+        }
+    }
+
+    [Fact]
+    public void ZipUtil_accepts_non_seekable_stream()
+    {
+        byte[] bytes = File.ReadAllBytes(BuildSampleOfd());
+        using var stream = new NonSeekableStream(bytes);
+        string desc = Path.Combine(_root, "unzip-stream");
+
+        ZipUtil.UnZipFiles(stream, desc);
+
+        Assert.True(File.Exists(Path.Combine(desc, "OFD.xml")));
+    }
+
+    [Fact]
+    public void ZipUtil_tolerates_truncated_central_directory()
+    {
+        byte[] bytes = File.ReadAllBytes(BuildSampleOfd());
+        string truncated = Path.Combine(_root, "truncated.ofd");
+        File.WriteAllBytes(truncated, bytes[..^20]);
+        string desc = Path.Combine(_root, "unzip-truncated");
+
+        ZipUtil.UnZipFiles(truncated, desc);
+
+        Assert.True(File.Exists(Path.Combine(desc, "OFD.xml")),
+            "files=" + string.Join("|", Directory.GetFiles(desc, "*", SearchOption.AllDirectories).Select(Path.GetFileName)));
+    }
+
+    [Fact]
+    public void ResourceManage_mutations_are_written_back_to_source_xml()
+    {
+        string ofdFile = BuildSampleOfd();
+        using var reader = new OFDReader(ofdFile);
+        var res = reader.GetResMgt();
+        Assert.NotNull(res);
+
+        var media = Assert.Single(res!.GetMultiMedias());
+        string id = media.GetID()!.ToString()!;
+
+        res.UpdateMultiMedia(id, new ST_Loc("Res/changed.png"), "PNG");
+        reader.GetOFDDir().Flush();
+
+        string publicResPath = Path.Combine(reader.GetWorkDir(), "Doc_0", "PublicRes.xml");
+        string xml = File.ReadAllText(publicResPath);
+        Assert.Contains("changed.png", xml);
+        Assert.Contains("PNG", xml);
+
+        // 删除用新 reader 验证，避免 Flush 清空容器缓存后旧 DOM 不再被回写。
+        using var reader2 = new OFDReader(ofdFile);
+        var res2 = reader2.GetResMgt();
+        var media2 = Assert.Single(res2!.GetMultiMedias());
+        res2.RemoveResource(media2.GetID()!.ToString()!);
+        reader2.GetOFDDir().Flush();
+
+        string xml2 = File.ReadAllText(Path.Combine(reader2.GetWorkDir(), "Doc_0", "PublicRes.xml"));
+        Assert.DoesNotContain("ID=\"" + media2.GetID() + "\"", xml2);
+    }
+
+    private sealed class NonSeekableStream : Stream
+    {
+        private readonly MemoryStream _inner;
+
+        public NonSeekableStream(byte[] bytes) => _inner = new MemoryStream(bytes, writable: false);
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() { }
+
+        public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _inner.Dispose();
+            base.Dispose(disposing);
+        }
+    }
 }

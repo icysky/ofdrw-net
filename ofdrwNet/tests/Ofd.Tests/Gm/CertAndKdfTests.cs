@@ -40,7 +40,10 @@ public class CertAndKdfTests : IDisposable
         }
     }
 
-    private static (AsymmetricCipherKeyPair KeyPair, BcX509Certificate Cert) NewSm2KeyAndCert()
+    private static (AsymmetricCipherKeyPair KeyPair, BcX509Certificate Cert) NewSm2KeyAndCert() =>
+        NewSm2KeyAndCert("CN=GM-Test", 7);
+
+    private static (AsymmetricCipherKeyPair KeyPair, BcX509Certificate Cert) NewSm2KeyAndCert(string subject, long serial)
     {
         var curve = Org.BouncyCastle.Asn1.X9.ECNamedCurveTable.GetByName("sm2p256v1");
         var domain = new ECDomainParameters(curve.Curve, curve.G, curve.N, curve.H);
@@ -49,9 +52,9 @@ public class CertAndKdfTests : IDisposable
         var kp = gen.GenerateKeyPair();
 
         var certGen = new X509V3CertificateGenerator();
-        certGen.SetSerialNumber(BigInteger.ValueOf(7));
-        certGen.SetIssuerDN(new X509Name("CN=GM-Test"));
-        certGen.SetSubjectDN(new X509Name("CN=GM-Test"));
+        certGen.SetSerialNumber(BigInteger.ValueOf(serial));
+        certGen.SetIssuerDN(new X509Name(subject));
+        certGen.SetSubjectDN(new X509Name(subject));
         certGen.SetNotBefore(DateTime.UtcNow.AddDays(-1));
         certGen.SetNotAfter(DateTime.UtcNow.AddYears(1));
         certGen.SetPublicKey(kp.Public);
@@ -207,5 +210,27 @@ public class CertAndKdfTests : IDisposable
         var user = PKCS12Tools.ReadUserCert(p12Path, pwd);
         Assert.Equal(cert.SerialNumber, user.SerialNumber);
         Assert.Equal("CN=GM-Test", user.SubjectDN.ToString());
+    }
+
+    [Fact]
+    public void PKCS12Tools_uses_first_alias_with_multiple_aliases()
+    {
+        var (firstKey, firstCert) = NewSm2KeyAndCert("CN=First-Alias", 101);
+        var (secondKey, secondCert) = NewSm2KeyAndCert("CN=Second-Alias", 102);
+
+        var store = new Pkcs12StoreBuilder().Build();
+        store.SetKeyEntry("zeta", new AsymmetricKeyEntry(firstKey.Private),
+            new[] { new X509CertificateEntry(firstCert) });
+        store.SetKeyEntry("alpha", new AsymmetricKeyEntry(secondKey.Private),
+            new[] { new X509CertificateEntry(secondCert) });
+
+        string p12Path = Path.Combine(_root, "multi-alias.p12");
+        using (var fs = File.Create(p12Path)) store.Save(fs, "123456".ToCharArray(), new SecureRandom());
+
+        // Java BC KeyStore.aliases() 对该 P12 的顺序也是 zeta → alpha，取 zeta。
+        Assert.Equal(new[] { "zeta", "alpha" }, store.Aliases);
+        Assert.Equal("CN=First-Alias", PKCS12Tools.ReadUserCert(p12Path, "123456").SubjectDN.ToString());
+        Assert.Equal(((ECPrivateKeyParameters)firstKey.Private).D,
+            ((ECPrivateKeyParameters)PKCS12Tools.ReadPrvKey(p12Path, "123456")).D);
     }
 }
