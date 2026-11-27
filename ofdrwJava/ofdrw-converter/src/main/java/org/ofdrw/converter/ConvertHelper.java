@@ -1,8 +1,7 @@
 package org.ofdrw.converter;
 
-import com.itextpdf.kernel.pdf.PdfDocument;
-import com.itextpdf.kernel.pdf.PdfWriter;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.ofdrw.converter.export.PDFExporter;
 import org.ofdrw.reader.OFDReader;
 import org.ofdrw.reader.PageInfo;
 import org.slf4j.Logger;
@@ -11,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 
 /**
@@ -25,16 +25,30 @@ public class ConvertHelper {
 
     /**
      * 转换使用库名称
+     *
+     * @deprecated 两种取值均由 PDFBox 生成 PDF，请直接调用 {@link #toPdf(Path, Path)} 系列方法
      */
+    @Deprecated
     public static Lib lib = Lib.iText;
 
+    /**
+     * 转换实现类型
+     *
+     * @deprecated 两种取值均由 PDFBox 生成 PDF，请直接调用 {@link #toPdf(Path, Path)} 系列方法
+     */
+    @Deprecated
     public static enum Lib {
         iText, PDFBox
     }
 
     /**
-     * 使用iText作为转换实现
+     * 使用iText兼容实现作为转换实现
+     * <p>
+     * 该实现已改为基于 PDFBox 生成 PDF，接口名称保持不变。
+     *
+     * @deprecated 请使用 {@link #toPdf(Path, Path)} 系列方法，转换结果与使用哪种实现无关
      */
+    @Deprecated
     public static void useIText() {
         lib = Lib.iText;
     }
@@ -72,40 +86,10 @@ public class ConvertHelper {
                 throw new IllegalArgumentException("不支持的输入格式(input)，仅支持InputStream、Path、File、String");
             }
 
+            // 决策 4：全库只保留一种实现，iText/PDFBox 两种历史开关统一走新渲染管线
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            switch (lib) {
-                case iText: {
-                    try (PdfWriter pdfWriter = new PdfWriter(bos);
-                         PdfDocument pdfDocument = new PdfDocument(pdfWriter)) {
-                        long start;
-                        long end;
-                        int pageNum = 1;
-                        ItextMaker pdfMaker = new ItextMaker(reader);
-                        // 循环添加Page
-                        for (PageInfo pageInfo : reader.getPageList()) {
-                            start = System.currentTimeMillis();
-                            pdfMaker.makePage(pdfDocument, pageInfo);
-                            end = System.currentTimeMillis();
-                            logger.debug(String.format("page %d speed time %d", pageNum++, end - start));
-                        }
-                        // 添加附件
-                        pdfMaker.addAttachments(pdfDocument, reader);
-                    }
-                    break;
-                }
-                case PDFBox: {
-                    try (PDDocument pdfDocument = new PDDocument()) {
-                        PdfboxMaker pdfMaker = new PdfboxMaker(reader, pdfDocument);
-                        long start = 0, end = 0, pageNum = 1;
-                        for (PageInfo pageInfo : reader.getPageList()) {
-                            start = System.currentTimeMillis();
-                            pdfMaker.makePage(pageInfo);
-                            end = System.currentTimeMillis();
-                            logger.debug(String.format("page %d speed time %d", pageNum++, end - start));
-                        }
-                        pdfDocument.save(bos);
-                    }
-                }
+            try (PDFExporter exporter = new PDFExporter(reader, bos)) {
+                exporter.export();
             }
 
             if (output instanceof OutputStream) {
@@ -225,22 +209,12 @@ public class ConvertHelper {
      */
     public static void toPdf(String unzippedPathRoot, String output, boolean deleteOnClose) {
         OFDReader reader = null;
-        PDDocument pdfDocument = null;
+        PDFExporter exporter = null;
         try {
             reader = new OFDReader(unzippedPathRoot, deleteOnClose);
-            pdfDocument = new PDDocument();
-
-            PdfboxMaker pdfMaker = new PdfboxMaker(reader, pdfDocument);
-            List<PageInfo> ofdPageVoList = reader.getPageList();
-            long start = 0, end = 0, pageNum = 1;
-            for (PageInfo pageInfo : ofdPageVoList) {
-                start = System.currentTimeMillis();
-                pdfMaker.makePage(pageInfo);
-                end = System.currentTimeMillis();
-                logger.debug(String.format("page %d speed time %d", pageNum++, end - start));
-            }
-            pdfDocument.save(output);
-
+            // 决策 4：统一走新渲染管线
+            exporter = new PDFExporter(reader, Paths.get(output));
+            exporter.export();
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
@@ -248,9 +222,13 @@ public class ConvertHelper {
             throw new GeneralConvertException(e);
         } finally {
             try {
-                if (pdfDocument != null) {
-                    pdfDocument.close();
+                if (exporter != null) {
+                    exporter.close();
                 }
+            } catch (IOException e) {
+                logger.error("close PDFExporter failed", e);
+            }
+            try {
                 if (reader != null) {
                     reader.close();
                 }

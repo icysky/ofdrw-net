@@ -53,3 +53,7 @@ tools/Stress/obj/
 tools/InvoiceDemo/bin/
 tools/InvoiceDemo/obj/
 out/
+
+## >>> GitIgnore Manager >>>
+/tools/works/
+## <<< GitIgnore Manager <<<
