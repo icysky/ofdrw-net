@@ -6,7 +6,7 @@
 > [PORTING-NOTES.md](PORTING-NOTES.md)；许可与第三方声明见 [LICENSE](LICENSE)、[NOTICE](NOTICE)。
 
 - **类级 1:1 移植**：Java 侧 454 个类全部对应实现（`pkg` 中 3 个 DOM 工具类按等价能力合并）
-- **测试**：441 个测试（本地自备仿宋字体时全绿；单元 + 端到端 + 结构签名 golden + Java 对拍）
+- **测试**：463 个测试（单元 + 端到端 + 结构签名 golden + Java 对拍）
   > 其中 2 个排版测试（`OpticalKerningTests`、`CanvasFontParsingTests`）需要自备仿宋字体；
   > 公开仓库不包含该字体，未放置字体时这两个测试会失败，见
   > [src/Ofd.Font/Assets/FangSong/README.md](src/Ofd.Font/Assets/FangSong/README.md)。
