@@ -75,19 +75,8 @@ public static class EnvFont
     /// <summary>
     /// 测量字符串在指定字号下所占空间；找不到字体时使用默认字体。
     /// </summary>
-    public static TextBounds StrBounds(string? name, string? family, string str, double size)
-    {
-        var font = GetFont(name, family) ?? GetDefaultFont();
-        var typeface = font?.GetFontObj() ?? SKTypeface.Default;
-
-        using var skFont = new SKFont(typeface, (float)size);
-        float width = skFont.MeasureText(str);
-
-        var m = skFont.Metrics;
-        double height = m.Descent - m.Ascent + m.Leading;
-
-        return new TextBounds(width, height);
-    }
+    public static TextBounds StrBounds(string? name, string? family, string str, double size) =>
+        FontResolver.Measure(name, family, str, size);
 
     /// <summary>获取默认字体。</summary>
     public static Font? GetDefaultFont()

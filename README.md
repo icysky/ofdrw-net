@@ -17,7 +17,7 @@
 - 本地 Java 参考源码：上游 **2.5.3**（仅作后续对照，尚未全部移植）
 - 已覆盖模块：`Core`、`Pkg`、`Reader`、`Layout`、`Font`、`Sign`、`Gm`、`Crypto`、`Archive`、`Tool`
 - 未移植模块：`ofdrw-converter`、`ofdrw-graphics2d`（PDF/OFD 互转与 AWT Graphics2D 架构依赖）
-- 测试状态：`466/466` 通过
+- 测试状态：`469/469` 通过
 
 ## 快速开始
 

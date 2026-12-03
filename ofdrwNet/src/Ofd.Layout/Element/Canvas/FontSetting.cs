@@ -222,8 +222,8 @@ public class FontSetting : ITextFontInfo
             return new TextBounds(width, metrics.Descent - metrics.Ascent + metrics.Leading);
         }
 
-        // 最后才按 FontName/FamilyName 查系统字体
-        return EnvFont.StrBounds(_fontObj.GetName(), _fontObj.GetFamilyName(), c.ToString(), _fontSize);
+        // 最后才按 FontName/FamilyName 走统一解析入口
+        return FontResolver.Measure(_fontObj.GetName(), _fontObj.GetFamilyName(), c.ToString(), _fontSize);
     }
 
     /// <summary>

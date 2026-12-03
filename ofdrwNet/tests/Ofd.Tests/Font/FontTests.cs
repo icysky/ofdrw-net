@@ -155,6 +155,45 @@ public class FontTests
         Assert.Equal("自定义映射字体", found!.GetName());
     }
 
+    [Fact]
+    public void Font_aliases_expose_cjk_candidates()
+    {
+        Assert.Contains("SimSun", FontAliases.Candidates("宋体"));
+        Assert.Contains("Noto Sans CJK SC", FontAliases.Candidates("黑体"));
+        Assert.Empty(FontAliases.Candidates("不存在的字体-XYZ"));
+    }
+
+    [Fact]
+    public void Font_resolver_uses_explicit_fallback_and_reports_warning()
+    {
+        string? path = BuiltinFonts.NotoSerifPath();
+        if (path == null) return; // 内置字体资源未随测试输出时跳过
+
+        var options = new FontResolutionOptions
+        {
+            FallbackFontPath = path,
+            EmitFallbackWarnings = true
+        };
+
+        using var scope = FontResolver.BeginScope(options);
+        var font = FontResolver.Resolve("不存在的字体-XYZ", null);
+
+        Assert.NotNull(font);
+        Assert.Equal("GenerationFallback", font!.GetName());
+        Assert.Contains(scope.Warnings, w => w.Contains("回退字体"));
+    }
+
+    [Fact]
+    public void Font_resolver_default_keeps_env_font_lookup()
+    {
+        var def = EnvFont.GetDefaultFont();
+        Assert.NotNull(def);
+
+        var resolved = FontResolver.ResolveOrDefault(def!.GetName(), def.GetFamilyName());
+        Assert.NotNull(resolved);
+        Assert.Equal(def.GetName(), resolved!.GetName());
+    }
+
     private static string? FindSystemFont(string fileName)
     {
         string dir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);

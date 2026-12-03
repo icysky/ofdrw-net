@@ -31,7 +31,7 @@ public class TxtGlyph
         if (font.HasWidthMath())
             return letterSpacing + fontSize * font.GetCharWidthScale(_txt);
 
-        _bounds ??= EnvFont.StrBounds(font.GetName(), font.GetFamilyName(), _txt.ToString(), fontSize);
+        _bounds ??= FontResolver.Measure(font.GetName(), font.GetFamilyName(), _txt.ToString(), fontSize);
         return letterSpacing + _bounds.Value.Width;
     }
 
@@ -43,7 +43,7 @@ public class TxtGlyph
 
         if (font.HasWidthMath()) return fontSize;
 
-        _bounds ??= EnvFont.StrBounds(font.GetName(), font.GetFamilyName(), _txt.ToString(), fontSize);
+        _bounds ??= FontResolver.Measure(font.GetName(), font.GetFamilyName(), _txt.ToString(), fontSize);
         return _bounds.Value.Height;
     }
 }

@@ -10,6 +10,7 @@ using Ofd.Layout.Engine;
 using Ofd.Layout.Element;
 using Ofd.Layout.Exceptions;
 using Ofd.Layout.Handler;
+using Ofd.Font;
 using Ofd.Font.Subset;
 using Ofd.Pkg;
 using Ofd.Pkg.Container;
@@ -532,6 +533,7 @@ public class OFDDoc : IDisposable
     /// </summary>
     public GenerationResult Generate()
     {
+        using var fontScope = FontResolver.BeginScope(_options.FontResolution);
         var sw = Stopwatch.StartNew();
         Close();
         sw.Stop();
@@ -545,7 +547,7 @@ public class OFDDoc : IDisposable
             PageCount = _vPageList.Count,
             Elapsed = sw.Elapsed,
             FontSubsetResult = _fontSubsetResult,
-            Warnings = _warnings.ToArray(),
+            Warnings = _warnings.Concat(fontScope.Warnings).ToArray(),
             OutputBytes = outputBytes
         };
     }
