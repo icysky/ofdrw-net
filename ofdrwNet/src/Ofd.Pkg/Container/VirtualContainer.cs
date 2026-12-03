@@ -5,6 +5,26 @@ using Ofd.Core.Dom;
 
 namespace Ofd.Pkg.Container;
 
+/// <summary>资源文件命名策略。</summary>
+public enum ResourceNamingMode
+{
+    /// <summary>保持源文件名；同名不同内容沿用时间前缀冲突处理。</summary>
+    Source,
+
+    /// <summary>按内容 SHA-256 命名；相同内容跨路径复用同一文件。</summary>
+    ContentHash,
+
+    /// <summary>按稳定序号命名；不依赖时间戳，不按内容合并。</summary>
+    DeterministicCounter
+}
+
+/// <summary>资源文件命名选项。</summary>
+public sealed class ResourceNamingOptions
+{
+    /// <summary>命名模式，默认保持旧行为。</summary>
+    public ResourceNamingMode Mode { get; init; } = ResourceNamingMode.Source;
+}
+
 /// <summary>
 /// 虚拟容器对象（Java org.ofdrw.pkg.container.VirtualContainer）：
 /// 以文件系统目录为载体的容器，元素对象缓存于内存，flush 时仅写回改动过的文件。
@@ -32,6 +52,11 @@ public class VirtualContainer : IDisposable
 
     /// <summary>子容器缓存。</summary>
     private readonly Dictionary<string, VirtualContainer> _dirCache = new(5);
+
+    /// <summary>稳定序号命名模式的当前序号。</summary>
+    private int _resourceCounter;
+
+    private const int HashBufferSize = 64 * 1024;
 
     /// <summary>容器名称。</summary>
     public string ContainerName => _name;
@@ -90,9 +115,67 @@ public class VirtualContainer : IDisposable
     // ==================== 文件写入 ====================
 
     /// <summary>向容器加入文件（复制）；返回文件在容器中的绝对路径（null 表示无效输入）。</summary>
-    public string? PutFileWithPath(string file)
+    public string? PutFileWithPath(string file) => PutFileWithPath(file, null, null);
+
+    /// <summary>按命名策略向容器加入文件，返回实际规范路径。</summary>
+    public string? PutFileWithPath(string file, ResourceNamingOptions? naming)
+        => PutFileWithPath(file, naming, null);
+
+    /// <summary>
+    /// 按命名策略向容器加入文件；<paramref name="contentHash"/> 由调用方预计算时避免重复哈希大文件。
+    /// </summary>
+    public string? PutFileWithPath(string file, ResourceNamingOptions? naming, string? contentHash)
     {
         if (file == null || !File.Exists(file) || Directory.Exists(file)) return null;
+
+        ResourceNamingMode mode = naming?.Mode ?? ResourceNamingMode.Source;
+        if (mode == ResourceNamingMode.Source)
+            return PutFileWithPathSource(file);
+
+        string extension = Path.GetExtension(file);
+        string targetName;
+        if (mode == ResourceNamingMode.ContentHash)
+        {
+            string hash = contentHash ?? ComputeResourceHash(file);
+            targetName = hash + extension;
+        }
+        else
+        {
+            targetName = NextCounterName(extension);
+        }
+
+        string target = Path.Combine(_fullPath, targetName);
+        if (File.Exists(target))
+        {
+            if (FileEquals(target, file)) return target;
+            do
+            {
+                target = Path.Combine(_fullPath, NextCounterName(extension));
+            } while (File.Exists(target) && !FileEquals(target, file));
+        }
+
+        if (Path.GetFullPath(target) == Path.GetFullPath(file)) return target;
+        File.Copy(file, target, overwrite: true);
+        return target;
+    }
+
+    /// <summary>流式计算资源内容 SHA-256（64KB 缓冲）。</summary>
+    public static string ComputeResourceHash(string file)
+    {
+        using var stream = new FileStream(
+            file, FileMode.Open, FileAccess.Read, FileShare.Read, HashBufferSize, FileOptions.SequentialScan);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = new byte[HashBufferSize];
+        int read;
+        while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            hash.AppendData(buffer, 0, read);
+        }
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    }
+
+    private string PutFileWithPathSource(string file)
+    {
         string fileName = Path.GetFileName(file);
         string target = Path.Combine(_fullPath, fileName);
 
@@ -106,6 +189,9 @@ public class VirtualContainer : IDisposable
         File.Copy(file, target, overwrite: true);
         return target;
     }
+
+    private string NextCounterName(string extension)
+        => $"res{(++_resourceCounter):D6}{extension}";
 
     /// <summary>向容器加入文件。</summary>
     public VirtualContainer PutFile(string file)

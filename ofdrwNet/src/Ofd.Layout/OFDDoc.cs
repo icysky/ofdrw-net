@@ -196,7 +196,8 @@ public class OFDDoc : IDisposable
         var docDir = ofdDir.NewDoc();
         docDir.SetDocument(document);
 
-        return (document, cdata, ofdDir, new ResManager(ofdDir, docDir, _maxUnitId));
+        return (document, cdata, ofdDir,
+            new ResManager(ofdDir, docDir, _maxUnitId, _options.ResourceNaming));
     }
 
     /// <summary>通过已有文档初始化容器。</summary>
@@ -545,6 +546,7 @@ public class OFDDoc : IDisposable
             PageCount = _vPageList.Count,
             Elapsed = sw.Elapsed,
             FontSubsetResult = _fontSubsetResult,
+            ResourceDedupCount = _prm.ResourceDedupCount,
             Warnings = _warnings.Concat(fontScope.Warnings).ToArray(),
             OutputBytes = outputBytes
         };

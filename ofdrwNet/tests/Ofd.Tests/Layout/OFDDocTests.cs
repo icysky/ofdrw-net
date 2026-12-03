@@ -1,7 +1,9 @@
-﻿using Ofd.Core.BasicStructure.PageObj.Layer.Block;
+﻿using System.IO.Compression;
+using Ofd.Core.BasicStructure.PageObj.Layer.Block;
 using Ofd.Layout;
 using Ofd.Layout.Element;
 using Ofd.Layout.Element.Canvas;
+using Ofd.Pkg.Container;
 using Ofd.Reader;
 using Xunit;
 
@@ -124,6 +126,38 @@ public class OFDDocTests : IDisposable
         using var ms2 = new MemoryStream(ms.ToArray());
         using var reader = new OFDReader(ms2);
         Assert.Equal(1, reader.GetNumberOfPages());
+    }
+
+    [Fact]
+    public void Content_hash_resources_are_deduplicated_and_reported()
+    {
+        string first = Path.Combine(_root, "first.png");
+        string second = Path.Combine(_root, "second.png");
+        byte[] content = [1, 2, 3, 4, 5];
+        File.WriteAllBytes(first, content);
+        File.WriteAllBytes(second, content);
+
+        string outPath = Path.Combine(_root, "dedup.ofd");
+        var options = new GenerationOptions
+        {
+            ResourceNaming = new ResourceNamingOptions { Mode = ResourceNamingMode.ContentHash }
+        };
+
+        using var doc = new OFDDoc(outPath, options);
+        doc.Add(new Paragraph("资源去重", 4));
+        var res = doc.GetResManager();
+        res.AddImage(first);
+        res.AddImage(second);
+
+        var result = doc.Generate();
+
+        Assert.Equal(1, result.ResourceDedupCount);
+        using var zip = ZipFile.OpenRead(outPath);
+        var images = zip.Entries
+            .Where(e => e.FullName.StartsWith("Doc_0/Res/", StringComparison.Ordinal) &&
+                        e.FullName.EndsWith(".png", StringComparison.Ordinal))
+            .ToList();
+        Assert.Single(images);
     }
 
     [Fact]

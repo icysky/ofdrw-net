@@ -1,4 +1,5 @@
 using Ofd.Font;
+using Ofd.Pkg.Container;
 
 namespace Ofd.Layout;
 
@@ -30,6 +31,9 @@ public sealed class GenerationOptions
 
     /// <summary>字体解析选项；为 null 时保持旧行为。</summary>
     public FontResolutionOptions? FontResolution { get; init; }
+
+    /// <summary>资源文件命名选项；默认按源文件名并沿用旧冲突处理。</summary>
+    public ResourceNamingOptions? ResourceNaming { get; init; }
 
     /// <summary>
     /// 创建确定性生成选项。固定 DocID、元数据日期、ZIP 条目时间与条目顺序；

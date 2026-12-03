@@ -149,6 +149,51 @@ public class VirtualContainerTests : IDisposable
     }
 
     [Fact]
+    public void PutFileWithPath_content_hash_reuses_same_content_and_avoids_timestamp()
+    {
+        var container = new VirtualContainer(Path.Combine(_root, "hash"));
+        string dirA = Path.Combine(_root, "hash-src-a");
+        string dirB = Path.Combine(_root, "hash-src-b");
+        Directory.CreateDirectory(dirA);
+        Directory.CreateDirectory(dirB);
+
+        string a = Path.Combine(dirA, "same.png");
+        string b = Path.Combine(dirB, "same.png");
+        File.WriteAllBytes(a, [1, 2, 3]);
+        File.WriteAllBytes(b, [1, 2, 3]);
+
+        var naming = new ResourceNamingOptions { Mode = ResourceNamingMode.ContentHash };
+        string? first = container.PutFileWithPath(a, naming);
+        string? second = container.PutFileWithPath(b, naming);
+
+        Assert.NotNull(first);
+        Assert.Equal(first, second);
+        Assert.DoesNotContain("_", Path.GetFileName(first!));
+        Assert.Equal(64, Path.GetFileNameWithoutExtension(first!).Length);
+
+        File.WriteAllBytes(b, [4, 5, 6]);
+        string? third = container.PutFileWithPath(b, naming);
+        Assert.NotNull(third);
+        Assert.NotEqual(first, third);
+        Assert.DoesNotContain("_", Path.GetFileName(third!));
+    }
+
+    [Fact]
+    public void PutFileWithPath_counter_uses_stable_names()
+    {
+        var container = new VirtualContainer(Path.Combine(_root, "counter"));
+        string src = Path.Combine(_root, "counter-src.png");
+        File.WriteAllBytes(src, [1, 2, 3]);
+
+        var naming = new ResourceNamingOptions { Mode = ResourceNamingMode.DeterministicCounter };
+        string? first = container.PutFileWithPath(src, naming);
+        string? second = container.PutFileWithPath(src, naming);
+
+        Assert.Equal("res000001.png", Path.GetFileName(first!));
+        Assert.Equal("res000002.png", Path.GetFileName(second!));
+    }
+
+    [Fact]
     public void ElemCup_upns_rewrites_namespace_for_all_elements()
     {
         // 非标准命名空间 + 无前缀的文档

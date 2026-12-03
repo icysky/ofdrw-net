@@ -31,6 +31,15 @@ public class ResManager
     /// <summary>字体源文件 → 容器内资源路径；避免逐字 FillText 反复复制/比对大字体文件。</summary>
     private readonly Dictionary<string, string> _fontFileCache = new(StringComparer.Ordinal);
 
+    /// <summary>源文件指纹 → 容器内规范路径，避免重复计算内容哈希。</summary>
+    private readonly Dictionary<string, string> _resourceFileCache = new(StringComparer.Ordinal);
+
+    /// <summary>已登记的内容哈希，用于统计合并的重复资源文件。</summary>
+    private readonly HashSet<string> _contentHashes = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly ResourceNamingOptions? _resourceNaming;
+    private int _resourceDedupCount;
+
     private readonly AtomicCounter _maxUnitId;
     private readonly OFDDir? _root;
     private DocDir _docDir;
@@ -46,11 +55,16 @@ public class ResManager
     private Res? _publicRes;
 
     /// <summary>创建资源管理器（要求 Doc_N 中存在 Document.xml）。</summary>
-    public ResManager(OFDDir? root, DocDir docDir, AtomicCounter maxUnitId)
+    public ResManager(
+        OFDDir? root,
+        DocDir docDir,
+        AtomicCounter maxUnitId,
+        ResourceNamingOptions? resourceNaming = null)
     {
         _root = root;
         _docDir = docDir;
         _maxUnitId = maxUnitId;
+        _resourceNaming = resourceNaming;
 
         try
         {
@@ -91,8 +105,9 @@ public class ResManager
     }
 
     /// <summary>通过 OFD 解析器创建资源管理器。</summary>
-    public ResManager(OFDReader reader)
+    public ResManager(OFDReader reader, ResourceNamingOptions? resourceNaming = null)
     {
+        _resourceNaming = resourceNaming;
         _root = reader.GetOFDDir();
         var ofd = _root.GetOfd();
         var rl = reader.GetResourceLocator();
@@ -132,6 +147,34 @@ public class ResManager
         {
             rl.Restore();
         }
+    }
+
+    /// <summary>内容哈希模式下合并的重复资源文件数。</summary>
+    public int ResourceDedupCount => _resourceDedupCount;
+
+    /// <summary>
+    /// 将源文件加入资源目录并返回规范路径；内容哈希只计算一次，相同内容跨来源复用同一文件。
+    /// </summary>
+    private string AddResourceFile(string source)
+    {
+        string full = Path.GetFullPath(source);
+        var info = new FileInfo(full);
+        string fingerprint = $"{full}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+        if (_resourceFileCache.TryGetValue(fingerprint, out string? cached))
+            return cached;
+
+        string? contentHash = null;
+        if (_resourceNaming?.Mode == ResourceNamingMode.ContentHash)
+        {
+            contentHash = VirtualContainer.ComputeResourceHash(full);
+            if (!_contentHashes.Add(contentHash))
+                _resourceDedupCount++;
+        }
+
+        string added = _docDir.AddResourceWithPath(full, _resourceNaming, contentHash)
+                       ?? throw new IOException("资源文件加入失败: " + source);
+        _resourceFileCache[fingerprint] = added;
+        return added;
     }
 
     /// <summary>重载资源缓存（去除 ID 后按内容做键）。</summary>
@@ -179,8 +222,7 @@ public class ResManager
             // 必须缓存源路径到容器路径的映射。否则每次都会重新复制/逐字节比较大字体文件。
             if (!_fontFileCache.TryGetValue(fontFile, out string? added))
             {
-                added = _docDir.AddResourceWithPath(fontFile)
-                        ?? throw new IOException("字体文件加入失败: " + fontFile);
+                added = AddResourceFile(fontFile);
                 _fontFileCache[fontFile] = added;
             }
 
@@ -216,8 +258,7 @@ public class ResManager
     /// <summary>加入图片资源（已存在则复用），返回资源 ID。</summary>
     public ST_ID? AddImage(string imgPath)
     {
-        string added = _docDir.AddResourceWithPath(imgPath)
-                       ?? throw new IOException("图片文件加入失败: " + imgPath);
+        string added = AddResourceFile(imgPath);
 
         string filename = Path.GetFileName(added);
         if (_documentRes != null && _documentRes.GetBaseLoc()?.Loc != "Res")

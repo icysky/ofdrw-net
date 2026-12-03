@@ -150,7 +150,12 @@ public class DocDir : VirtualContainer
     }
 
     /// <summary>增加资源并返回资源在文档中的实际路径。</summary>
-    public string? AddResourceWithPath(string resource) => ObtainRes().AddWithPath(resource);
+    public string? AddResourceWithPath(string resource)
+        => AddResourceWithPath(resource, null, null);
+
+    /// <summary>按命名策略增加资源，返回容器中的实际规范路径。</summary>
+    public string? AddResourceWithPath(string resource, ResourceNamingOptions? naming, string? contentHash)
+        => ObtainRes().AddWithPath(resource, naming, contentHash);
 
     /// <summary>获取资源路径（不存在抛 FileNotFoundException）。</summary>
     public string GetResource(string name) => ObtainRes().Get(name);
