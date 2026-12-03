@@ -35,6 +35,9 @@ public sealed class GenerationOptions
     /// <summary>资源文件命名选项；默认按源文件名并沿用旧冲突处理。</summary>
     public ResourceNamingOptions? ResourceNaming { get; init; }
 
+    /// <summary>生成后合规检查选项；默认不启用。</summary>
+    public GenerationValidationOptions? Validation { get; init; }
+
     /// <summary>
     /// 创建确定性生成选项。固定 DocID、元数据日期、ZIP 条目时间与条目顺序；
     /// 资源文件名冲突仍在容器层按写入顺序处理，不作为本方法的承诺范围。
@@ -53,4 +56,17 @@ public sealed class GenerationOptions
             ZipEntryTime = zipEntryTime ?? new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero),
             StableZipEntryOrder = true
         };
+}
+
+/// <summary>生成后 OFD-A 合规检查选项；仅在显式启用时产生开销。</summary>
+public sealed class GenerationValidationOptions
+{
+    /// <summary>是否在生成后复用 OFDArchiveChecker 执行检查。</summary>
+    public bool RunArchiveCheck { get; init; }
+
+    /// <summary>发现 Error 级违规时是否抛出 InvalidOperationException。</summary>
+    public bool FailOnError { get; init; }
+
+    /// <summary>写入结果的最大违规条数；0 表示不限制。</summary>
+    public int MaxViolations { get; init; } = 100;
 }

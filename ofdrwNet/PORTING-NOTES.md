@@ -104,6 +104,9 @@
 - 新增 `ResourceNamingOptions`：`Source`（默认）、`ContentHash`、`DeterministicCounter`。
   内容哈希模式在资源对象生成前确定规范路径，相同内容跨来源只入包一份；
   编辑已有 OFD 时不启用重命名。
+- 新增 `GenerationValidationOptions`：生成后可复用 `OFDArchiveChecker` 做 OFD-A 检查，
+  默认关闭；违规同时进入 `GenerationResult.ValidationViolations` 与警告列表，
+  `FailOnError=true` 时仅对 Error 级违规抛异常。流输出需可定位才能检查，否则写警告跳过。
 
 ## 4. 修改 / 替换（能力对应，实现不同）
 

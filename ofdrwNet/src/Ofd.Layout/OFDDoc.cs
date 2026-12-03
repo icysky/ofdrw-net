@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using Ofd.Archive.Check;
 using Ofd.Core.Attachment;
 using Ofd.Core.BasicStructure.Doc;
 using Ofd.Core.BasicStructure.Ofd;
@@ -66,6 +67,9 @@ public class OFDDoc : IDisposable
 
     /// <summary>最近一次字体子集化结果。</summary>
     private OfdFontSubsetResult? _fontSubsetResult;
+
+    /// <summary>最近一次生成后合规检查结果。</summary>
+    private IReadOnlyList<ArchiveViolation> _validationViolations = Array.Empty<ArchiveViolation>();
 
     /// <summary>生成过程中的非致命警告。</summary>
     private readonly List<string> _warnings = new();
@@ -527,6 +531,65 @@ public class OFDDoc : IDisposable
         }
     }
 
+    private void RunGenerationValidation(GenerationValidationOptions options)
+    {
+        List<ArchiveViolation> violations;
+        try
+        {
+            if (_outPath != null && File.Exists(_outPath))
+            {
+                violations = new OFDArchiveChecker().Check(_outPath);
+            }
+            else if (_outStream != null && _outStream.CanSeek)
+            {
+                long end = _outStream.Position;
+                _outStream.Position = 0;
+                try
+                {
+                    using var reader = new OFDReader(_outStream);
+                    violations = new OFDArchiveChecker().Check(reader);
+                }
+                finally
+                {
+                    _outStream.Position = end;
+                }
+            }
+            else
+            {
+                _warnings.Add("合规检查跳过：输出流不可定位，无法重新读取生成内容。");
+                violations = new List<ArchiveViolation>();
+            }
+        }
+        catch (Exception e)
+        {
+            _warnings.Add("合规检查失败：" + e.Message);
+            violations = new List<ArchiveViolation>();
+        }
+
+        int max = options.MaxViolations;
+        _validationViolations = (max > 0 ? violations.Take(max) : violations).ToArray();
+        if (violations.Count > 0)
+        {
+            string suffix = max > 0 && violations.Count > max ? $"，报告前 {max} 项" : "";
+            _warnings.Add($"OFD-A 合规检查发现 {violations.Count} 项违规{suffix}。");
+            foreach (ArchiveViolation violation in _validationViolations)
+                _warnings.Add("OFD-A 合规: " + violation);
+        }
+
+        if (options.FailOnError)
+        {
+            var errors = violations
+                .Where(v => v.GetSeverity() == ArchiveViolation.Severity.Error)
+                .ToList();
+            if (errors.Count > 0)
+            {
+                string rules = string.Join("、", errors.Take(3).Select(v => v.GetRuleName()));
+                throw new InvalidOperationException(
+                    $"生成的 OFD 未通过合规检查：{errors.Count} 项 Error 级违规（{rules}）。");
+            }
+        }
+    }
+
     /// <summary>
     /// 关闭文档并返回生成汇总结果。与 Close() 等价，但额外提供页数、耗时、输出大小和子集化统计。
     /// </summary>
@@ -536,6 +599,9 @@ public class OFDDoc : IDisposable
         var sw = Stopwatch.StartNew();
         Close();
         sw.Stop();
+
+        if (_options.Validation?.RunArchiveCheck == true)
+            RunGenerationValidation(_options.Validation);
 
         long? outputBytes = null;
         if (_outPath != null && File.Exists(_outPath))
@@ -547,6 +613,7 @@ public class OFDDoc : IDisposable
             Elapsed = sw.Elapsed,
             FontSubsetResult = _fontSubsetResult,
             ResourceDedupCount = _prm.ResourceDedupCount,
+            ValidationViolations = _validationViolations,
             Warnings = _warnings.Concat(fontScope.Warnings).ToArray(),
             OutputBytes = outputBytes
         };

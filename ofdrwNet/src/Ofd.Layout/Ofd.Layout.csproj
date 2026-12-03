@@ -1,5 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\Ofd.Archive\Ofd.Archive.csproj" />
     <ProjectReference Include="..\Ofd.Core\Ofd.Core.csproj" />
     <ProjectReference Include="..\Ofd.Font\Ofd.Font.csproj" />
     <ProjectReference Include="..\Ofd.Pkg\Ofd.Pkg.csproj" />

@@ -1,3 +1,4 @@
+using Ofd.Archive.Check;
 using Ofd.Font.Subset;
 
 namespace Ofd.Layout;
@@ -18,6 +19,9 @@ public sealed class GenerationResult
 
     /// <summary>内容哈希模式下合并的重复资源文件数；默认模式为 0。</summary>
     public int ResourceDedupCount { get; init; }
+
+    /// <summary>生成后合规检查结果；未启用检查时为空。</summary>
+    public IReadOnlyList<ArchiveViolation> ValidationViolations { get; init; } = Array.Empty<ArchiveViolation>();
 
     /// <summary>生成过程中的非致命警告（当前版本保留扩展位）。</summary>
     public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();

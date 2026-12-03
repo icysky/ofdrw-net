@@ -89,6 +89,20 @@ var result = doc.Generate();                    // result.ResourceDedupCount = 1
 
 `DeterministicCounter` 可生成 `res000001.png` 这类稳定文件名，但不按内容合并；仅影响新建生成。
 
+生成后可按需复用 OFD-A 检查器（默认不检查，不增加常规生成开销）：
+
+```csharp
+var options = new GenerationOptions
+{
+    Validation = new GenerationValidationOptions { RunArchiveCheck = true }
+};
+using var doc = new OFDDoc("out.ofd", options);
+doc.Add(new Paragraph("合规检查", 5));
+var result = doc.Generate(); // result.ValidationViolations / result.Warnings
+```
+
+设置 `FailOnError = true` 时，Error 级违规会抛出 `InvalidOperationException`；流输出需可定位才能检查。
+
 ### 2. 读取内容
 
 ```csharp

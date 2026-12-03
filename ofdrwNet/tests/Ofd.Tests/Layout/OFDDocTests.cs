@@ -1,5 +1,8 @@
 ﻿using System.IO.Compression;
+using Ofd.Archive.Check;
+using Ofd.Archive.Check.Rule;
 using Ofd.Core.BasicStructure.PageObj.Layer.Block;
+using Ofd.Font;
 using Ofd.Layout;
 using Ofd.Layout.Element;
 using Ofd.Layout.Element.Canvas;
@@ -158,6 +161,72 @@ public class OFDDocTests : IDisposable
                         e.FullName.EndsWith(".png", StringComparison.Ordinal))
             .ToList();
         Assert.Single(images);
+    }
+
+    [Fact]
+    public void Validation_is_opt_in()
+    {
+        string outPath = Path.Combine(_root, "no-validation.ofd");
+        using var doc = new OFDDoc(outPath);
+        doc.Add(new Paragraph("系统字体", 4).SetDefaultFont(FontName.SimSun.Font(), true));
+
+        var result = doc.Generate();
+
+        Assert.Empty(result.ValidationViolations);
+        Assert.DoesNotContain(result.Warnings, w => w.Contains("OFD-A 合规"));
+    }
+
+    [Fact]
+    public void Validation_reports_violations_without_blocking()
+    {
+        string outPath = Path.Combine(_root, "report-only.ofd");
+        var options = new GenerationOptions
+        {
+            Validation = new GenerationValidationOptions { RunArchiveCheck = true, MaxViolations = 10 }
+        };
+        using var doc = new OFDDoc(outPath, options);
+        doc.Add(new Paragraph("系统字体", 4).SetDefaultFont(FontName.SimSun.Font(), true));
+
+        var result = doc.Generate();
+
+        Assert.Contains(result.ValidationViolations, v => v.GetRuleName() == DocTypeRule.RULE_NAME);
+        Assert.Contains(result.ValidationViolations, v => v.GetRuleName() == FontSubsetRule.RULE_NAME);
+        Assert.Contains(result.Warnings, w => w.Contains("OFD-A 合规检查发现"));
+        Assert.True(File.Exists(outPath));
+    }
+
+    [Fact]
+    public void Validation_can_run_on_seekable_stream_output()
+    {
+        using var stream = new MemoryStream();
+        var options = new GenerationOptions
+        {
+            Validation = new GenerationValidationOptions { RunArchiveCheck = true }
+        };
+        using var doc = new OFDDoc(stream, options);
+        doc.Add(new Paragraph("系统字体", 4).SetDefaultFont(FontName.SimSun.Font(), true));
+
+        var result = doc.Generate();
+
+        Assert.NotEmpty(result.ValidationViolations);
+        Assert.Equal(stream.Length, stream.Position);
+    }
+
+    [Fact]
+    public void Validation_fail_on_error_throws_with_rule_names()
+    {
+        string outPath = Path.Combine(_root, "fail-on-error.ofd");
+        var options = new GenerationOptions
+        {
+            Validation = new GenerationValidationOptions { RunArchiveCheck = true, FailOnError = true }
+        };
+        using var doc = new OFDDoc(outPath, options);
+        doc.Add(new Paragraph("系统字体", 4).SetDefaultFont(FontName.SimSun.Font(), true));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => doc.Generate());
+
+        Assert.Contains("未通过合规检查", exception.Message);
+        Assert.Contains(DocTypeRule.RULE_NAME, exception.Message);
     }
 
     [Fact]
