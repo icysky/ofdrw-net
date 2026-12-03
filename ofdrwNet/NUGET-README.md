@@ -89,7 +89,7 @@ var fontResult = FontSubsetter.SubsetToFile("font.ttf", "实际文本", "font.su
 限制：
 
 - 仅支持 **TrueType `glyf` 字体（TTF）**；CFF/OTF、TTC 暂不支持；
-- `OFDDoc.EnableFontSubsetting()` 仅支持输出到文件路径；
+- 生成时在打包前裁剪容器字体，文件输出与流输出均支持；已有 OFD 仍可用 `SubsetFile` / `SubsetInPlace` 后处理；
 - 签名或加密的 OFD 拒绝处理，避免破坏签名；
 - 字体子集只覆盖实际出现的字符，新增字符需重新生成或使用完整字体。
 

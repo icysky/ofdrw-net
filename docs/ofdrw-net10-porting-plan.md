@@ -98,10 +98,22 @@ P3 与 P4 在 P2 完成后可并行。
 | P1-A | 字体回退与别名统一 | 已完成（469/469） | 默认度量结果不变；显式回退生效并写入警告 |
 | P1-B | 字体子集前置到打包前 | 已完成（472/472） | 无二次 ZIP 重写；失败保留原字体并写入警告 |
 | P1-C | 资源按内容哈希去重（可选） | 已完成（475/475） | 相同内容只入包一份；引用仍可解析 |
-| P1-D | P1 文档收尾 | 待开始 | 移植计划 / PORTING-NOTES / README 同步 |
+| P1-D | P1 文档收尾 | 已完成（475/475） | 移植计划 / PORTING-NOTES / README 同步 |
 | P2-A | 生成后可选合规自检 | 待开始 | 默认不启用；启用后只报告或按配置失败 |
 | P2-B | 大文档流式生成 | 待开始 | 保留旧路径；峰值内存随批量大小可控 |
 | P2-C | Table / HeaderFooter / Template | 待开始 | 全部 opt-in；新组件生成结果可被 `OFDReader` 读回 |
+
+P0/P1 统一验收命令：
+
+```bash
+cd /e/NewProjects/OFD
+dotnet build ofdrwNet/Ofd.slnx -c Release --no-restore
+dotnet test ofdrwNet/tests/Ofd.Tests/Ofd.Tests.csproj -c Release --no-restore
+dotnet test ofdrwNet/tests/Ofd.Tests/Ofd.Tests.csproj -c Release --no-restore --filter "FullyQualifiedName~Font"
+dotnet test ofdrwNet/tests/Ofd.Tests/Ofd.Tests.csproj -c Release --no-restore --filter "FullyQualifiedName~PutFileWithPath|FullyQualifiedName~Content_hash"
+```
+
+阶段遗留风险：P1-A 别名表覆盖不全（可显式注入回退）；P1-B CFF/OTF 与 TTC 不支持，生成时保留原字体并写入 `GenerationResult.Warnings`；P1-C 内容哈希命名仅用于新建生成，编辑已有 OFD 时不重命名资源。
 
 明确不做：`ofdrw-converter`、`ofdrw-graphics2d`、PDF/SVG 转换。
 

@@ -71,6 +71,24 @@ doc.Add(new Paragraph("中文字体回退", 5));
 var result = doc.Generate(); // 回退警告进入 result.Warnings
 ```
 
+需要跨来源复用相同图片/字体时，启用内容哈希命名（默认仍按源文件名处理）：
+
+```csharp
+using Ofd.Pkg.Container;
+
+var options = new GenerationOptions
+{
+    ResourceNaming = new ResourceNamingOptions { Mode = ResourceNamingMode.ContentHash }
+};
+using var doc = new OFDDoc("out.ofd", options);
+doc.Add(new Paragraph("资源去重", 5));
+doc.GetResManager().AddImage("a.png");
+doc.GetResManager().AddImage("copy-of-a.png"); // 内容相同则只入包一份
+var result = doc.Generate();                    // result.ResourceDedupCount = 1
+```
+
+`DeterministicCounter` 可生成 `res000001.png` 这类稳定文件名，但不按内容合并；仅影响新建生成。
+
 ### 2. 读取内容
 
 ```csharp
@@ -347,7 +365,7 @@ var fontResult = FontSubsetter.SubsetToFile("font.ttf", "实际字符", "font.su
 ```
 
 - 仅支持 TrueType `glyf` 字体；CFF/OTF、TTC 暂不支持；
-- `EnableFontSubsetting()` 仅支持输出到文件路径；
+- 生成时在打包前裁剪容器字体，文件输出与流输出均支持；结果见 `GenerationResult.FontSubsetResult` 与 `Warnings`；
 - 签名/加密 OFD 会拒绝处理，避免破坏签名；
 - 子集只覆盖实际字符，新增字符需重新生成或使用完整字体。
 
@@ -467,7 +485,7 @@ java -cp "<cp>;tools\javaprobe\classes" Probe validate tools\javaprobe\out\cs-se
 | **SES 电子签章深度解析** | `DLOFDReader`（旧版、已标注过时）不解析 STAMP 结构，签章注释返回空列表 |
 | **字体度量** | 默认优先自备仿宋；缺失时回退系统宋体。Noto Serif SC（OFL）随仓库分发；仿宋需自备 |
 | **仿宋的 ASCII 字宽** | 等宽 0.5em，字母（如 `M`）墨迹接近满格 → 数字后紧跟字母时视觉偏挤；可改用 Noto Serif SC，或开 `OpticalKerning`（仅画布文本） |
-| **字体子集化** | 数科等阅读器对 Noto 子集字体渲染异常（字符叠加），已回退为系统字体/完整字体；`tools/fonts/make_subsets.py` 仅供实验（开发仓库工具，不在独立发布包内） |
+| **字体子集化** | 早期 Python 子集未保留 GID，曾被数科等阅读器渲染异常，故回退为完整字体；当前 `Ofd.Font.Subset` 保留 GID，生成侧可显式 `EnableFontSubsetting()`，失败保留原字体并报警告；`tools/fonts/make_subsets.py` 仅供实验 |
 | **归并文档的 DocType** | `OFDMerger` 产出为新建文档（`DocType=OFD`），需再转换一次才符合 OFD-A |
 | **示例印章的自签名** | ofdrw 测试资源 `SESealData.DER`（证书 2018~2019、名称「测试单位名称 合同专用章」）**印章自签名无效**，数科版式会提示「签章无效」；该印章仅用于结构对拍。C# 侧 `SignProbe`/`SignTests` 自建印章自签名有效（证书为自签，阅读器可能提示「证书不受信」） |
 

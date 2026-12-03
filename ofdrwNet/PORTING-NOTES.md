@@ -91,6 +91,20 @@
 - SDK 风格工程 + `Ofd.slnx` / `Directory.Build.props`（`net10.0`、nullable、implicit usings）。
 - JUnit → xUnit；Maven → `dotnet` CLI。
 
+### 3.7 生成选项与生成报告（P0/P1）
+
+- 新增 `GenerationOptions` / `GenerationResult`：确定性打包、字体解析、资源命名均作为
+  生成期选项；页数、耗时、输出大小、子集化与去重统计、警告进入结果对象。
+  默认选项保持旧行为，不启用任何新语义。
+- 新增 `FontAliases` / `FontResolver`：统一生成侧字体解析与回退，作用范围由
+  `AsyncLocal` 限定在单次 `Generate()`，不污染 `EnvFont` 的全局状态。
+- 新增 `OfdFontSubsetter.SubsetInContainer`：生成时在布局完成、`Flush()` 之后、
+  `Jar()` 之前按页面文本裁剪字体，避免打包后的二次 ZIP 重写；文件输出与流输出均支持。
+  CFF/OTF、TTC 等不支持字体保留原字节并写入警告，签名/加密条目的安全拒绝语义不变。
+- 新增 `ResourceNamingOptions`：`Source`（默认）、`ContentHash`、`DeterministicCounter`。
+  内容哈希模式在资源对象生成前确定规范路径，相同内容跨来源只入包一份；
+  编辑已有 OFD 时不启用重命名。
+
 ## 4. 修改 / 替换（能力对应，实现不同）
 
 | 上游实现 | 本项目实现 | 说明 |
@@ -125,7 +139,9 @@
 ### 5.2 功能级移除
 
 - **JBIG2 解码**：`ImageUtils.ReadJb2` 抛 `NotSupportedException`（SkiaSharp 不提供 JBIG2）。
-- **字体子集化**：因数科等阅读器对 Noto 子集渲染异常，已回退为完整字体/系统字体，
+- **早期 Python 子集实验**：因数科等阅读器对未保留 glyph id 的 Noto 子集渲染异常，
+  已回退为完整字体/系统字体；该结论不适用于当前 `Ofd.Font.Subset`（保留 GID 及
+  `cmap/hmtx` 等表）。生成侧可通过 `EnableFontSubsetting()` 显式启用，失败保留原字体。
   `tools/fonts/make_subsets.py` 仅作实验保留。
 - **Java 专有依赖**：AWT/ImageIO/dom4j/commons-io/Maven/SLF4J 等不再引入。
 
