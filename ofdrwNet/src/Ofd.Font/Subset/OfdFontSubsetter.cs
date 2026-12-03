@@ -14,11 +14,14 @@ public sealed class OfdFontSubsetResult
     /// <summary>处理后保留的字体文件路径。</summary>
     public required IReadOnlyList<string> Fonts { get; init; }
 
-    /// <summary>输入 OFD 字节数。</summary>
+    /// <summary>输入 OFD 字节数；容器目录模式为子集化前的目录字节数。</summary>
     public required long OriginalSize { get; init; }
 
-    /// <summary>输出 OFD 字节数。</summary>
+    /// <summary>输出 OFD 字节数；容器目录模式为子集化后的目录字节数。</summary>
     public required long SubsetSize { get; init; }
+
+    /// <summary>子集化过程中的非致命警告（如字体格式不支持）。</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
 }
 
 /// <summary>
@@ -219,9 +222,112 @@ public static class OfdFontSubsetter
         };
     }
 
+    /// <summary>
+    /// 对已展开的 OFD 容器目录直接做字体子集化。生成侧可在打包前调用，避免二次 ZIP 重写。
+    /// <para>结果中的大小按打包前目录字节数统计；ZIP API 按压缩后 OFD 字节数统计。</para>
+    /// </summary>
+    public static OfdFontSubsetResult SubsetInContainer(string workDir, FontSubsetOptions? options = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(workDir);
+        string rootFull = Path.GetFullPath(workDir);
+        if (!Directory.Exists(rootFull)) throw new DirectoryNotFoundException("OFD容器目录不存在: " + workDir);
+
+        options ??= new FontSubsetOptions();
+        var files = Directory.EnumerateFiles(rootFull, "*", SearchOption.AllDirectories).ToList();
+        var relativePaths = files
+            .Select(file => NormalizeZipPath(Path.GetRelativePath(rootFull, file).Replace('\\', '/')))
+            .ToList();
+        long originalSize = files.Sum(static file => new FileInfo(file).Length);
+
+        if (relativePaths.Any(path => SignedEntryPattern.IsMatch(path)))
+            throw new NotSupportedException("签名或加密的 OFD 不支持字体子集化。");
+
+        var xmlDocuments = new Dictionary<string, XDocument>(StringComparer.Ordinal);
+        for (int i = 0; i < files.Count; i++)
+        {
+            string relative = relativePaths[i];
+            if (!relative.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) continue;
+
+            using var stream = File.OpenRead(files[i]);
+            xmlDocuments[relative] = XDocument.Load(stream, LoadOptions.None);
+        }
+
+        var textByFontPath = new Dictionary<string, StringBuilder>(StringComparer.Ordinal);
+        foreach (string docPrefix in FindDocumentPrefixes(relativePaths))
+        {
+            var fontMaps = new Dictionary<string, string>(StringComparer.Ordinal);
+            CollectFontMappings(xmlDocuments, docPrefix, "PublicRes.xml", fontMaps);
+            CollectFontMappings(xmlDocuments, docPrefix, "DocumentRes.xml", fontMaps);
+
+            foreach ((string entryName, XDocument document) in xmlDocuments)
+            {
+                if (!entryName.StartsWith(docPrefix + "/Pages/", StringComparison.OrdinalIgnoreCase) ||
+                    !entryName.EndsWith("/Content.xml", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                CollectPageText(document, fontMaps, textByFontPath);
+            }
+        }
+
+        var warnings = new List<string>();
+        var processedFonts = new List<string>();
+
+        foreach ((string fontPath, StringBuilder text) in textByFontPath)
+        {
+            if (text.Length == 0) continue;
+
+            string fontFile = Path.GetFullPath(Path.Combine(rootFull, fontPath.Replace('/', Path.DirectorySeparatorChar)));
+            string relativeCheck = Path.GetRelativePath(rootFull, fontFile);
+            if (relativeCheck == ".." ||
+                relativeCheck.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                warnings.Add($"字体路径越界，已跳过: {fontPath}");
+                continue;
+            }
+
+            if (!File.Exists(fontFile))
+            {
+                warnings.Add($"字体文件不存在，已跳过: {fontPath}");
+                continue;
+            }
+
+            byte[] fontData = File.ReadAllBytes(fontFile);
+
+            FontSubsetResult subset;
+            try
+            {
+                subset = FontSubsetter.Subset(fontData, text.ToString(), options);
+            }
+            catch (NotSupportedException e)
+            {
+                // CFF/OTF 或特殊字体暂不支持，保留原字体，不影响整个文档。
+                warnings.Add($"字体 {Path.GetFileName(fontPath)} 子集化跳过：{e.Message}");
+                continue;
+            }
+
+            File.WriteAllBytes(fontFile, subset.Data);
+            processedFonts.Add(fontPath);
+        }
+
+        long subsetSize = files.Sum(static file => new FileInfo(file).Length);
+        return new OfdFontSubsetResult
+        {
+            FontCount = processedFonts.Count,
+            Fonts = processedFonts,
+            OriginalSize = originalSize,
+            SubsetSize = subsetSize,
+            Warnings = warnings
+        };
+    }
+
     private static IEnumerable<string> FindDocumentPrefixes(IEnumerable<ZipArchiveEntry> entries)
-        => entries
-            .Select(entry => DocPrefixPattern.Match(entry.FullName))
+        => FindDocumentPrefixes(entries.Select(entry => entry.FullName));
+
+    private static IEnumerable<string> FindDocumentPrefixes(IEnumerable<string> paths)
+        => paths
+            .Select(path => DocPrefixPattern.Match(path))
             .Where(match => match.Success)
             .Select(match => match.Groups[1].Value)
             .Distinct(StringComparer.OrdinalIgnoreCase);

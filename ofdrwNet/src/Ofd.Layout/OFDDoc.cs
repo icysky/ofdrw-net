@@ -490,10 +490,19 @@ public class OFDDoc : IDisposable
             // 4) 渲染结束回调
             _renderingEndHandler?.Handle(_maxUnitId, _ofdDir, _ofdDir.ObtainDocDefault().GetIndex());
 
-            // 5) 回写 MaxUnitID
+            // 5) 回写 MaxUnitID 并落盘，使子集化扫描到最新页面 XML
             _cdata.SetMaxUnitID(_maxUnitId.Get());
+            _ofdDir.Flush();
 
-            // 6) 打包
+            // 6) 字体子集化（打包前处理容器，避免二次 ZIP 重写）
+            if (_fontSubsetOptions != null)
+            {
+                _fontSubsetResult = OfdFontSubsetter.SubsetInContainer(
+                    _ofdDir.GetSysAbsPath(), _fontSubsetOptions);
+                _warnings.AddRange(_fontSubsetResult.Warnings);
+            }
+
+            // 7) 打包
             if (_outPath != null)
             {
                 using (var fs = File.Create(_outPath))
@@ -508,17 +517,6 @@ public class OFDDoc : IDisposable
             else
             {
                 throw new ArgumentException("OFD文档输出地址错误或没有设置输出流");
-            }
-
-            // 7) 字体子集化（仅文件输出；必须在打包并关闭文件之后）
-            if (_fontSubsetOptions != null)
-            {
-                if (_outPath == null)
-                {
-                    throw new InvalidOperationException("字体子集化仅支持输出到文件路径。");
-                }
-
-                _fontSubsetResult = OfdFontSubsetter.SubsetInPlace(_outPath, _fontSubsetOptions);
             }
         }
         finally
