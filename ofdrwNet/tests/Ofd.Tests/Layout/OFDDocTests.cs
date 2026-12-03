@@ -178,6 +178,55 @@ public class OFDDocTests : IDisposable
         Assert.Equal(1, pageHandled);
     }
 
+    [Fact]
+    public void Deterministic_options_produce_identical_bytes()
+    {
+        string first = Path.Combine(_root, "det-1.ofd");
+        string second = Path.Combine(_root, "det-2.ofd");
+        var options = GenerationOptions.Deterministic(
+            Guid.Parse("11111111-1111-1111-1111-111111111111"));
+
+        using (var doc = new OFDDoc(first, options))
+            doc.Add(new Paragraph("Deterministic", 5));
+
+        using (var doc = new OFDDoc(second, options))
+            doc.Add(new Paragraph("Deterministic", 5));
+
+        Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
+    }
+
+    [Fact]
+    public void Deterministic_options_apply_fixed_metadata()
+    {
+        string outPath = Path.Combine(_root, "meta.ofd");
+        var docId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var options = GenerationOptions.Deterministic(docId);
+
+        using (var doc = new OFDDoc(outPath, options))
+            doc.Add(new Paragraph("Metadata", 5));
+
+        using var reader = new OFDReader(outPath);
+        var docInfo = reader.GetOFDDir().GetOfd().GetDocBody()!.GetDocInfo()!;
+        Assert.Equal(docId.ToString("N"), docInfo.GetDocID());
+        Assert.Equal(new DateOnly(2000, 1, 1), docInfo.GetCreationDate());
+    }
+
+    [Fact]
+    public void Generate_returns_summary()
+    {
+        string outPath = Path.Combine(_root, "report.ofd");
+        using var doc = new OFDDoc(outPath);
+        doc.Add(new Paragraph("Report", 5));
+
+        var result = doc.Generate();
+
+        Assert.Equal(1, result.PageCount);
+        Assert.True(result.Elapsed >= TimeSpan.Zero);
+        Assert.True(result.OutputBytes > 0);
+        Assert.Empty(result.Warnings);
+        Assert.Null(result.FontSubsetResult);
+    }
+
     private sealed class LambdaFinishHandler : Ofd.Layout.Handler.IRenderFinishHandler
     {
         private readonly Action<Ofd.Layout.Engine.AtomicCounter, Ofd.Pkg.Container.OFDDir, int> _action;

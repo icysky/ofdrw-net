@@ -1,4 +1,5 @@
-﻿using Ofd.Core.Attachment;
+﻿using System.Diagnostics;
+using Ofd.Core.Attachment;
 using Ofd.Core.BasicStructure.Doc;
 using Ofd.Core.BasicStructure.Ofd;
 using Ofd.Core.BasicStructure.Ofd.DocInfo;
@@ -59,6 +60,15 @@ public class OFDDoc : IDisposable
 
     private bool _closed;
 
+    /// <summary>生成选项（默认行为与旧版一致）。</summary>
+    private readonly GenerationOptions _options;
+
+    /// <summary>最近一次字体子集化结果。</summary>
+    private OfdFontSubsetResult? _fontSubsetResult;
+
+    /// <summary>生成过程中的非致命警告。</summary>
+    private readonly List<string> _warnings = new();
+
     /// <summary>OFD 文档对象。</summary>
     private Document _ofdDocument = null!;
 
@@ -75,7 +85,10 @@ public class OFDDoc : IDisposable
     private FontSubsetOptions? _fontSubsetOptions;
 
     /// <summary>在指定路径创建 OFD 文件。</summary>
-    public OFDDoc(string outPath) : this()
+    public OFDDoc(string outPath) : this(outPath, new GenerationOptions()) { }
+
+    /// <summary>在指定路径创建 OFD 文件，并使用指定生成选项。</summary>
+    public OFDDoc(string outPath, GenerationOptions options) : this(options)
     {
         if (outPath == null) throw new ArgumentException("OFD文件存储路径(outPath)为空");
         if (Directory.Exists(outPath)) throw new ArgumentException("OFD文件存储路径(outPath)不能是目录");
@@ -89,14 +102,20 @@ public class OFDDoc : IDisposable
     }
 
     /// <summary>输出到指定流（由调用者负责关闭）。</summary>
-    public OFDDoc(Stream outStream) : this()
+    public OFDDoc(Stream outStream) : this(outStream, new GenerationOptions()) { }
+
+    /// <summary>输出到指定流，并使用指定生成选项。</summary>
+    public OFDDoc(Stream outStream, GenerationOptions options) : this(options)
     {
         _outStream = outStream ?? throw new ArgumentException("OFD文件输出流(outStream)为空");
         (_ofdDocument, _cdata, _ofdDir, _prm) = ContainerInitNew();
     }
 
     /// <summary>修改已有 OFD 文档。</summary>
-    public OFDDoc(OFDReader reader, string outPath) : this()
+    public OFDDoc(OFDReader reader, string outPath) : this(reader, outPath, new GenerationOptions()) { }
+
+    /// <summary>修改已有 OFD 文档，并使用指定生成选项。</summary>
+    public OFDDoc(OFDReader reader, string outPath, GenerationOptions options) : this(options)
     {
         if (reader == null) throw new ArgumentException("OFD解析器(reader)不能为空");
         if (outPath == null) throw new ArgumentException("OFD文件存储路径(outPath)为空");
@@ -116,7 +135,10 @@ public class OFDDoc : IDisposable
     }
 
     /// <summary>修改已有 OFD 文档并输出到流。</summary>
-    public OFDDoc(OFDReader reader, Stream outStream) : this()
+    public OFDDoc(OFDReader reader, Stream outStream) : this(reader, outStream, new GenerationOptions()) { }
+
+    /// <summary>修改已有 OFD 文档并输出到流，并使用指定生成选项。</summary>
+    public OFDDoc(OFDReader reader, Stream outStream, GenerationOptions options) : this(options)
     {
         if (reader == null) throw new ArgumentException("OFD解析器(reader)不能为空");
         _outStream = outStream ?? throw new ArgumentException("OFD文件输出流(outStream)为空");
@@ -132,9 +154,12 @@ public class OFDDoc : IDisposable
         }
     }
 
-    /// <summary>私有基础构造：仅初始化只读字段。</summary>
-    private OFDDoc()
+    /// <summary>私有基础构造：初始化只读字段与生成选项。</summary>
+    private OFDDoc(GenerationOptions options)
     {
+        if (options == null) throw new ArgumentException("生成选项(options)为空");
+        _options = options;
+
         // 只读字段的实际赋值在各公开构造函数中完成（ContainerInit*）
         _ofdDocument = null!;
         _cdata = null!;
@@ -146,8 +171,8 @@ public class OFDDoc : IDisposable
     private (Document Doc, CT_CommonData CData, OFDDir OfdDir, ResManager Prm) ContainerInitNew()
     {
         var docInfo = new CT_DocInfo()
-            .SetDocID(Guid.NewGuid())
-            .SetCreationDate(DateOnly.FromDateTime(DateTime.Now))
+            .SetDocID(_options.DocId ?? Guid.NewGuid())
+            .SetCreationDate(_options.CreationDate ?? DateOnly.FromDateTime(DateTime.Now))
             .SetCreator("OFD R&W")
             .SetCreatorVersion(GlobalVar.Version);
 
@@ -181,7 +206,7 @@ public class OFDDoc : IDisposable
         var docBody = ofd.GetDocBody() ?? throw new InvalidOperationException("OFD 缺少 DocBody");
 
         // 设置文档修改时间
-        docBody.GetDocInfo()?.SetModDate(DateOnly.FromDateTime(DateTime.Now));
+        docBody.GetDocInfo()?.SetModDate(_options.ModificationDate ?? DateOnly.FromDateTime(DateTime.Now));
 
         var rl = reader.GetResourceLocator();
         var docRoot = docBody.GetDocRoot() ?? throw new InvalidOperationException("OFD 缺少 DocRoot");
@@ -359,7 +384,7 @@ public class OFDDoc : IDisposable
         double size = new FileInfo(file).Length / 1024d;
         var ctAttachment = attachment.GetAttachment()
             .SetId(_maxUnitId.IncrementAndGet().ToString())
-            .SetCreationDate(DateTime.Now)
+            .SetCreationDate(_options.AttachmentCreationDate ?? DateTime.Now)
             .SetSize(size)
             .SetFileLoc(fileAbsLoc);
 
@@ -472,12 +497,12 @@ public class OFDDoc : IDisposable
             {
                 using (var fs = File.Create(_outPath))
                 {
-                    _ofdDir.Jar(fs);
+                    _ofdDir.Jar(fs, _options.ZipEntryTime, _options.StableZipEntryOrder);
                 }
             }
             else if (_outStream != null)
             {
-                _ofdDir.Jar(_outStream);
+                _ofdDir.Jar(_outStream, _options.ZipEntryTime, _options.StableZipEntryOrder);
             }
             else
             {
@@ -492,7 +517,7 @@ public class OFDDoc : IDisposable
                     throw new InvalidOperationException("字体子集化仅支持输出到文件路径。");
                 }
 
-                OfdFontSubsetter.SubsetInPlace(_outPath, _fontSubsetOptions);
+                _fontSubsetResult = OfdFontSubsetter.SubsetInPlace(_outPath, _fontSubsetOptions);
             }
         }
         finally
@@ -500,6 +525,29 @@ public class OFDDoc : IDisposable
             _reader?.Dispose();
             _ofdDir.Clean(); // 清理生成过程中的工作区文件
         }
+    }
+
+    /// <summary>
+    /// 关闭文档并返回生成汇总结果。与 Close() 等价，但额外提供页数、耗时、输出大小和子集化统计。
+    /// </summary>
+    public GenerationResult Generate()
+    {
+        var sw = Stopwatch.StartNew();
+        Close();
+        sw.Stop();
+
+        long? outputBytes = null;
+        if (_outPath != null && File.Exists(_outPath))
+            outputBytes = new FileInfo(_outPath).Length;
+
+        return new GenerationResult
+        {
+            PageCount = _vPageList.Count,
+            Elapsed = sw.Elapsed,
+            FontSubsetResult = _fontSubsetResult,
+            Warnings = _warnings.ToArray(),
+            OutputBytes = outputBytes
+        };
     }
 
     public void Dispose() => Close();

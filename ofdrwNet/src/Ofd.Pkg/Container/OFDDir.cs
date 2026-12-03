@@ -197,17 +197,23 @@ public class OFDDir : VirtualContainer
         return target;
     }
 
-    /// <summary>打包成 OFD 并输出到流（先 flush，再以 ZIP 写入）。</summary>
-    public void Jar(Stream outStream)
+    /// <summary>
+    /// 打包成 OFD 并输出到流（先 flush，再以 ZIP 写入）。
+    /// <para>zipEntryTime 为 null 时每次打包取一次当前时间；stableEntryOrder 为 true 时稳定排序条目。</para>
+    /// </summary>
+    public void Jar(Stream outStream, DateTimeOffset? zipEntryTime = null, bool stableEntryOrder = false)
     {
         if (outStream == null) throw new ArgumentException("生成OFD文件输出流（outStream）不能为空");
         Flush();
         using var zip = new ZipArchive(outStream, ZipArchiveMode.Create, leaveOpen: true);
-        ZipDir(GetSysAbsPath(), "", zip);
+        ZipDir(GetSysAbsPath(), "", zip, zipEntryTime ?? DateTimeOffset.Now, stableEntryOrder);
     }
 
-    /// <summary>打包成 OFD 文件（先 flush；同名文件会被删除）。</summary>
-    public void Jar(string filePath)
+    /// <summary>
+    /// 打包成 OFD 文件（先 flush；同名文件会被删除）。
+    /// <para>zipEntryTime 为 null 时每次打包取一次当前时间；stableEntryOrder 为 true 时稳定排序条目。</para>
+    /// </summary>
+    public void Jar(string filePath, DateTimeOffset? zipEntryTime = null, bool stableEntryOrder = false)
     {
         if (filePath == null) throw new ArgumentException("生成OFD文件路径（filePath）不能为空");
         if (File.Exists(filePath)) File.Delete(filePath);
@@ -215,17 +221,19 @@ public class OFDDir : VirtualContainer
         Flush();
         using var fs = new FileStream(filePath, FileMode.Create, FileAccess.Write);
         using var zip = new ZipArchive(fs, ZipArchiveMode.Create);
-        ZipDir(GetSysAbsPath(), "", zip);
+        ZipDir(GetSysAbsPath(), "", zip, zipEntryTime ?? DateTimeOffset.Now, stableEntryOrder);
     }
 
-    private void ZipDir(string workDirPath, string dir, ZipArchive zip)
+    private void ZipDir(string workDirPath, string dir, ZipArchive zip, DateTimeOffset entryTime, bool stableEntryOrder)
     {
         var entries = Directory.GetFileSystemEntries(workDirPath);
         // 空目录直接跳过：资源迁移/合并后可能残留空目录（如 Res/），
         // 原实现直接抛异常会让整个打包失败（Java 原版同样问题）。
         if (entries.Length == 0) return;
 
-        // 与 Java Files.list 顺序一致：先文件系统枚举次序（NTFS 为字典序）
+        // 默认保持文件系统枚举次序；确定性模式按包内路径稳定排序。
+        if (stableEntryOrder) Array.Sort(entries, StringComparer.Ordinal);
+
         foreach (var f in entries)
         {
             string entryName = Path.GetFileName(f);
@@ -234,13 +242,12 @@ public class OFDDir : VirtualContainer
             bool isDir = Directory.Exists(f);
             if (isDir) entryName += "/";
 
-            var now = DateTimeOffset.Now;
             var entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
-            entry.LastWriteTime = now;
+            entry.LastWriteTime = entryTime;
 
             if (isDir)
             {
-                ZipDir(f, entryName, zip);
+                ZipDir(f, entryName, zip, entryTime, stableEntryOrder);
             }
             else
             {

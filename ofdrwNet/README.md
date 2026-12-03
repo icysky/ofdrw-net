@@ -6,7 +6,7 @@
 > [PORTING-NOTES.md](PORTING-NOTES.md)；许可与第三方声明见 [LICENSE](LICENSE)、[NOTICE](NOTICE)。
 
 - **类级 1:1 移植**：Java 侧 454 个类全部对应实现（`pkg` 中 3 个 DOM 工具类按等价能力合并）
-- **测试**：463 个测试（单元 + 端到端 + 结构签名 golden + Java 对拍）
+- **测试**：466 个测试（单元 + 端到端 + 结构签名 golden + Java 对拍）
   > 其中 2 个排版测试（`OpticalKerningTests`、`CanvasFontParsingTests`）需要自备仿宋字体；
   > 公开仓库不包含该字体，未放置字体时这两个测试会失败，见
   > [src/Ofd.Font/Assets/FangSong/README.md](src/Ofd.Font/Assets/FangSong/README.md)。
@@ -40,6 +40,18 @@ doc.Add(new Paragraph("Hello OFD", 5));
 doc.Add(new Div(100, 40).SetBackgroundColor(230, 240, 255));
 // Dispose / Close 时完成布局并打包
 ```
+
+需要可复现输出或生成汇总时：
+
+```csharp
+var options = GenerationOptions.Deterministic(Guid.Parse("11111111-1111-1111-1111-111111111111"));
+using var doc = new OFDDoc("out.ofd", options);
+doc.Add(new Paragraph("Hello OFD", 5));
+var result = doc.Generate();
+Console.WriteLine($"{result.PageCount} 页，{result.Elapsed.TotalMilliseconds:F0} ms");
+```
+
+确定性模式固定 DocID、元数据日期、ZIP 条目时间与条目顺序；资源同名冲突仍由容器层按写入顺序处理。
 
 ### 2. 读取内容
 
