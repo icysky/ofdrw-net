@@ -152,6 +152,25 @@ var result = doc.Generate();
 模板不读取文件、不联网、不求值表达式；未知占位符原样保留，`$$` 表示字面量 `$`。
 `CreateFixedParagraphs` 生成绝对定位段落，需配合 `AddVPage` 使用。
 
+需要生成表格时，用固定布局 `Table` 计算分页并加入虚拟页：
+
+```csharp
+var layout = PageLayout.A4();
+var table = new Table(45, 45)
+    .SetRowHeight(20)
+    .SetHeader("序号", "内容")
+    .SetColumnAlign(0, TextAlign.Center);
+
+for (int i = 1; i <= 30; i++) table.AddRow(i.ToString(), $"数据{i}");
+
+using var doc = new OFDDoc("table.ofd");
+foreach (var page in table.BuildPages(layout)) doc.AddVPage(page);
+var result = doc.Generate(); // 续页自动重复表头
+```
+
+表格生成的是绝对定位页面，不参与正文流式分段；行不会跨页拆分，单行高于页面可用高度时会溢出，
+行高需大于两倍内边距。
+
 ### 2. 读取内容
 
 ```csharp
