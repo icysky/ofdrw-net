@@ -107,6 +107,10 @@
 - 新增 `GenerationValidationOptions`：生成后可复用 `OFDArchiveChecker` 做 OFD-A 检查，
   默认关闭；违规同时进入 `GenerationResult.ValidationViolations` 与警告列表，
   `FailOnError=true` 时仅对 Error 级违规抛异常。流输出需可定位才能检查，否则写警告跳过。
+- 新增 `GenerationStreamingOptions` 与 `StreamingLayoutAnalyzer.Analyze(..., Action<VirtualPage>)`：
+  `BatchSize>0` 时逐页完成即交给 `VPageParseEngine` 分批解析并释放，不再保留完整
+  `VirtualPage` 列表；`BatchSize=0` 仍走旧路径。仅用于新建且无混合固定页/编辑页的场景，
+  页序与 `OnPage` 回调顺序保持不变。
 
 ## 4. 修改 / 替换（能力对应，实现不同）
 

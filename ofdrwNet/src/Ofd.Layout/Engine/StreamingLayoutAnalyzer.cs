@@ -13,38 +13,43 @@ public class StreamingLayoutAnalyzer
     /// <summary>虚拟页面尺寸。</summary>
     private readonly PageLayout _layout;
 
-    /// <summary>布局产生的虚拟页面序列。</summary>
-    private readonly List<VirtualPage> _vPageList;
-
-    /// <summary>当前剩余工作区域。</summary>
-    private Rectangle _remainArea = Rectangle.Empty;
-
-    /// <summary>当前虚拟页面。</summary>
-    private VirtualPage? _vPage;
-
-    /// <summary>连续无进展（切分后高度未减少）次数。</summary>
-    private int _stallCount;
-
     /// <summary>允许的连续无进展次数上限。</summary>
     private const int MaxStall = 8;
 
     private const double Epsilon = 1e-9;
 
+    private sealed class AnalyzeState
+    {
+        public Rectangle RemainArea = Rectangle.Empty;
+        public VirtualPage? Page;
+        public int StallCount;
+    }
+
     public StreamingLayoutAnalyzer(PageLayout layout)
     {
         _pageWorkArea = layout.GetWorkerArea();
         _layout = layout;
-        _vPageList = new List<VirtualPage>();
     }
 
-    /// <summary>分析段序列，输出虚拟页面序列。</summary>
+    /// <summary>分析段序列，输出虚拟页面序列（保持旧 API，内部同样走回调路径）。</summary>
     public List<VirtualPage> Analyze(List<Segment>? segmentSequence)
     {
-        if (segmentSequence == null || segmentSequence.Count == 0)
-            return new List<VirtualPage>();
+        var pages = new List<VirtualPage>();
+        Analyze(segmentSequence, pages.Add);
+        return pages;
+    }
 
+    /// <summary>
+    /// 逐页交付虚拟页面：页面一旦完成即回调，调用方可立即处理并释放，避免保留全部页面。
+    /// </summary>
+    public void Analyze(List<Segment>? segmentSequence, Action<VirtualPage> onPage)
+    {
+        ArgumentNullException.ThrowIfNull(onPage);
+        if (segmentSequence == null || segmentSequence.Count == 0) return;
+
+        var state = new AnalyzeState();
         var seq = new LinkedList<Segment>(segmentSequence);
-        if (_vPageList.Count == 0) AddNewPage(); // 初始化页面
+        AddNewPage(); // 初始化页面
 
         while (seq.Count > 0)
         {
@@ -52,20 +57,20 @@ public class StreamingLayoutAnalyzer
             seq.RemoveFirst();
 
             // 页面无剩余空间 → 换页
-            if (_remainArea.GetHeight() == 0) AddNewPage();
+            if (state.RemainArea.GetHeight() == 0) AddNewPage();
 
             // 填充段：占满剩余空间
             if (segment.IsRemainAreaFiller())
             {
-                _remainArea.SetHeight(0d);
+                state.RemainArea.SetHeight(0d);
                 continue;
             }
 
             // 高度足够
-            if (segment.GetHeight() <= _remainArea.GetHeight())
+            if (segment.GetHeight() <= state.RemainArea.GetHeight())
             {
-                var area = _remainArea.Reduce(segment.GetHeight());
-                ElementPositioning(segment, area);
+                var area = state.RemainArea.Reduce(segment.GetHeight());
+                ElementPositioning(segment, area, state.Page!);
                 continue;
             }
 
@@ -86,14 +91,14 @@ public class StreamingLayoutAnalyzer
             }
 
             // 可拆分 → 按剩余空间切分为两块
-            var blocks = SegmentBlocking(segment, _remainArea.Clone());
+            var blocks = SegmentBlocking(segment, state.RemainArea.Clone());
             if (blocks != null && blocks.Length > 0)
             {
                 // 防御：切分后首段高度若未减少，说明无法推进（会无限切分并耗尽内存）。
                 // 这里限制连续无进展次数，超过即抛出明确异常而不是 OOM。
                 if (blocks[0].GetHeight() >= segment.GetHeight() - Epsilon)
                 {
-                    if (++_stallCount > MaxStall)
+                    if (++state.StallCount > MaxStall)
                     {
                         throw new InvalidOperationException(
                             "布局无法推进：元素高度超出可用空间且切分后高度未减少（请检查元素的固定高度与 Integrity 设置）");
@@ -101,7 +106,7 @@ public class StreamingLayoutAnalyzer
                 }
                 else
                 {
-                    _stallCount = 0;
+                    state.StallCount = 0;
                 }
 
                 // 逆序入队，保证原顺序
@@ -109,7 +114,26 @@ public class StreamingLayoutAnalyzer
             }
         }
 
-        return _vPageList;
+        // 交付最后一页
+        if (state.Page != null)
+        {
+            VirtualPage last = state.Page;
+            state.Page = null;
+            onPage(last);
+        }
+
+        void AddNewPage()
+        {
+            if (state.Page != null)
+            {
+                VirtualPage completed = state.Page;
+                state.Page = null;
+                onPage(completed);
+            }
+
+            state.RemainArea = _pageWorkArea.Clone();
+            state.Page = new VirtualPage(_layout);
+        }
     }
 
     /// <summary>按剩余空间切分段（返回两块：本页与下一页）。</summary>
@@ -156,8 +180,8 @@ public class StreamingLayoutAnalyzer
         return new[] { sgm1, sgmNext };
     }
 
-    /// <summary>段内元素定位并加入虚拟页面。</summary>
-    private void ElementPositioning(Segment segment, Rectangle area)
+    /// <summary>段内元素定位并加入指定虚拟页面。</summary>
+    private static void ElementPositioning(Segment segment, Rectangle area, VirtualPage page)
     {
         // 居中布局
         if (segment.IsCenterFloat())
@@ -212,15 +236,7 @@ public class StreamingLayoutAnalyzer
             }
 
             itemDiv.SetPosition(Position.Absolute);
-            _vPage!.AddUnsafe(itemDiv);
+            page.AddUnsafe(itemDiv);
         }
-    }
-
-    /// <summary>创建新页面。</summary>
-    private void AddNewPage()
-    {
-        _remainArea = _pageWorkArea.Clone();
-        _vPage = new VirtualPage(_layout);
-        _vPageList.Add(_vPage);
     }
 }

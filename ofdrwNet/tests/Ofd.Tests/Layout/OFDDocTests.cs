@@ -40,6 +40,27 @@ public class OFDDocTests : IDisposable
             .SelectMany(l => l.GetPageBlocks().OfType<TextObject>())
             .ToList();
 
+    private static void AddPagedContent(OFDDoc doc, int count)
+    {
+        for (int i = 1; i <= count; i++)
+        {
+            doc.Add(new Paragraph($"第{i}页", 5));
+            doc.Add(new Div(100, 200).SetClear(Clear.Both).SetIntegrity(true));
+        }
+    }
+
+    private static List<string> PageTexts(string path)
+    {
+        using var reader = new OFDReader(path);
+        var result = new List<string>();
+        for (int i = 1; i <= reader.GetNumberOfPages(); i++)
+        {
+            result.AddRange(Texts(reader.GetPage(i))
+                .Select(t => string.Concat(t.GetTextCodes().Select(c => c.GetContent()))));
+        }
+        return result;
+    }
+
     [Fact]
     public void New_doc_with_paragraph_is_packaged_and_read_back()
     {
@@ -279,6 +300,56 @@ public class OFDDocTests : IDisposable
 
         Assert.Equal(1, renderFinish);
         Assert.Equal(1, pageHandled);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(3, 2)]
+    public void Streaming_generation_matches_default_layout(int batchSize, int maxBufferedPages)
+    {
+        string normal = Path.Combine(_root, $"normal-{batchSize}-{maxBufferedPages}.ofd");
+        string streamed = Path.Combine(_root, $"streamed-{batchSize}-{maxBufferedPages}.ofd");
+
+        using (var doc = new OFDDoc(normal))
+            AddPagedContent(doc, 5);
+
+        var options = new GenerationOptions
+        {
+            Streaming = new GenerationStreamingOptions
+            {
+                BatchSize = batchSize,
+                MaxBufferedPages = maxBufferedPages
+            }
+        };
+        using (var doc = new OFDDoc(streamed, options))
+            AddPagedContent(doc, 5);
+
+        using var normalReader = new OFDReader(normal);
+        using var streamReader = new OFDReader(streamed);
+        Assert.True(normalReader.GetNumberOfPages() > 1);
+        Assert.Equal(normalReader.GetNumberOfPages(), streamReader.GetNumberOfPages());
+        Assert.Equal(PageTexts(normal), PageTexts(streamed));
+    }
+
+    [Fact]
+    public void Streaming_generation_reports_count_and_keeps_page_order()
+    {
+        string outPath = Path.Combine(_root, "streaming-order.ofd");
+        var options = new GenerationOptions
+        {
+            Streaming = new GenerationStreamingOptions { BatchSize = 2 }
+        };
+        var order = new List<string>();
+
+        using var doc = new OFDDoc(outPath, options);
+        doc.OnPage(new LambdaPageHandler(page => order.Add($"p{page.GetPageNum()}")));
+        AddPagedContent(doc, 5);
+
+        var result = doc.Generate();
+
+        Assert.True(result.PageCount > 1);
+        Assert.Equal(result.PageCount, order.Count);
+        Assert.Equal(Enumerable.Range(1, order.Count).Select(i => $"p{i}"), order);
     }
 
     [Fact]

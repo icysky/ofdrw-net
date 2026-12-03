@@ -71,6 +71,9 @@ public class OFDDoc : IDisposable
     /// <summary>最近一次生成后合规检查结果。</summary>
     private IReadOnlyList<ArchiveViolation> _validationViolations = Array.Empty<ArchiveViolation>();
 
+    /// <summary>流式生成中已处理的页数（不保留 VirtualPage 列表）。</summary>
+    private int _generatedPageCount;
+
     /// <summary>生成过程中的非致命警告。</summary>
     private readonly List<string> _warnings = new();
 
@@ -464,32 +467,66 @@ public class OFDDoc : IDisposable
 
         try
         {
-            // 1) 流式布局 → 虚拟页面
+            _generatedPageCount = 0;
+            var docDefault = _ofdDir.ObtainDocDefault();
+            var parseEngine = new VPageParseEngine(_pageLayout, docDefault, _prm, _maxUnitId);
+            parseEngine.SetBeforePageParseHandler(_onPageHandler);
+
+            // 仅新建、且没有固定虚拟页/编辑期页面时启用分批；混合场景保持旧顺序
+            bool streaming = _reader == null && _vPageList.Count == 0 && _sPageList.Count == 0 &&
+                             _options.Streaming is { BatchSize: > 0 };
+
+            // 1) 流式布局 → 虚拟页面 → 页面解析
             if (_streamQueue.Count > 0)
             {
                 var sgmEngine = new SegmentationEngine(_pageLayout);
-                var analyzer = new StreamingLayoutAnalyzer(_pageLayout);
-
                 var sgmQueue = sgmEngine.Process(_streamQueue);
-                var vPages = analyzer.Analyze(sgmQueue);
-                _vPageList.AddRange(vPages);
+
+                if (streaming)
+                {
+                    int batchSize = _options.Streaming!.BatchSize;
+                    int maxBuffered = _options.Streaming.MaxBufferedPages;
+                    if (maxBuffered > 0 && batchSize > maxBuffered) batchSize = maxBuffered;
+
+                    var batch = new List<VirtualPage>(batchSize);
+                    var analyzer = new StreamingLayoutAnalyzer(_pageLayout);
+                    analyzer.Analyze(sgmQueue, page =>
+                    {
+                        batch.Add(page);
+                        if (batch.Count >= batchSize)
+                        {
+                            parseEngine.Process(batch);
+                            _generatedPageCount += batch.Count;
+                            batch.Clear();
+                        }
+                    });
+                    if (batch.Count > 0)
+                    {
+                        parseEngine.Process(batch);
+                        _generatedPageCount += batch.Count;
+                        batch.Clear();
+                    }
+                }
+                else
+                {
+                    var analyzer = new StreamingLayoutAnalyzer(_pageLayout);
+                    _vPageList.AddRange(analyzer.Analyze(sgmQueue));
+                }
             }
 
             // 2) 编辑期流式集合
             foreach (var sCollect in _sPageList)
                 _vPageList.AddRange(sCollect.Analyze(_pageLayout));
 
-            // 3) 虚拟页面 → OFD 页面
+            // 3) 未走分批的虚拟页面 → OFD 页面
             if (_vPageList.Count > 0)
             {
-                var docDefault = _ofdDir.ObtainDocDefault();
-                var parseEngine = new VPageParseEngine(_pageLayout, docDefault, _prm, _maxUnitId);
-                parseEngine.SetBeforePageParseHandler(_onPageHandler);
                 parseEngine.Process(_vPageList);
+                _generatedPageCount += _vPageList.Count;
             }
 
             // 新建模式下没有任何页面则视为错误
-            if (_vPageList.Count == 0 && _reader == null)
+            if (_generatedPageCount == 0 && _reader == null)
                 throw new InvalidOperationException("OFD文档中没有页面，无法生成OFD文档");
 
             // 4) 渲染结束回调
@@ -609,7 +646,7 @@ public class OFDDoc : IDisposable
 
         return new GenerationResult
         {
-            PageCount = _vPageList.Count,
+            PageCount = _generatedPageCount,
             Elapsed = sw.Elapsed,
             FontSubsetResult = _fontSubsetResult,
             ResourceDedupCount = _prm.ResourceDedupCount,

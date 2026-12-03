@@ -103,6 +103,20 @@ var result = doc.Generate(); // result.ValidationViolations / result.Warnings
 
 设置 `FailOnError = true` 时，Error 级违规会抛出 `InvalidOperationException`；流输出需可定位才能检查。
 
+数百页文档可限制同时驻留的虚拟页数（默认仍是整表生成）：
+
+```csharp
+var options = new GenerationOptions
+{
+    Streaming = new GenerationStreamingOptions { BatchSize = 32, MaxBufferedPages = 64 }
+};
+using var doc = new OFDDoc("large.ofd", options);
+// 按原有方式 Add(...)，Close()/Generate() 会分批解析虚拟页
+var result = doc.Generate(); // PageCount 为实际页数
+```
+
+`BatchSize=0` 保持旧行为；混合固定虚拟页或编辑已有文档时自动回退旧路径，页序不变。
+
 ### 2. 读取内容
 
 ```csharp

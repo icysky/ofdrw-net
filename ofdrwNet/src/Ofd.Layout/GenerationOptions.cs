@@ -38,6 +38,9 @@ public sealed class GenerationOptions
     /// <summary>生成后合规检查选项；默认不启用。</summary>
     public GenerationValidationOptions? Validation { get; init; }
 
+    /// <summary>大文档流式生成选项；BatchSize 为 0 时保持旧行为。</summary>
+    public GenerationStreamingOptions? Streaming { get; init; }
+
     /// <summary>
     /// 创建确定性生成选项。固定 DocID、元数据日期、ZIP 条目时间与条目顺序；
     /// 资源文件名冲突仍在容器层按写入顺序处理，不作为本方法的承诺范围。
@@ -69,4 +72,14 @@ public sealed class GenerationValidationOptions
 
     /// <summary>写入结果的最大违规条数；0 表示不限制。</summary>
     public int MaxViolations { get; init; } = 100;
+}
+
+/// <summary>大文档流式生成选项；仅影响新建文档的流式内容。</summary>
+public sealed class GenerationStreamingOptions
+{
+    /// <summary>每批处理的虚拟页数；0 表示保持旧的整表生成路径。</summary>
+    public int BatchSize { get; init; }
+
+    /// <summary>单批页数上限；0 表示不额外限制。</summary>
+    public int MaxBufferedPages { get; init; } = 64;
 }
