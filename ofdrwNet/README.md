@@ -131,6 +131,27 @@ var result = doc.Generate();
 
 页眉页脚以绝对定位写入前景层，页码取解析后的实际页序；处理器可串联，`next` 参数用于继续原有回调。
 
+需要按数据填充固定文案时，用受限文本模板（只做 `${name}` 字符串替换）：
+
+```csharp
+using var doc = new OFDDoc("contract.ofd");
+var data = new Dictionary<string, string>
+{
+    ["no"] = "HT-2026-001",
+    ["party"] = "甲方公司"
+};
+
+foreach (var p in TextTemplate.CreateParagraphs(
+             "合同编号：${no}\n甲方：${party}", data, fontSize: 4))
+{
+    doc.Add(p);
+}
+var result = doc.Generate();
+```
+
+模板不读取文件、不联网、不求值表达式；未知占位符原样保留，`$$` 表示字面量 `$`。
+`CreateFixedParagraphs` 生成绝对定位段落，需配合 `AddVPage` 使用。
+
 ### 2. 读取内容
 
 ```csharp

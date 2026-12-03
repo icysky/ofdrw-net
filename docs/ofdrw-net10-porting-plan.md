@@ -101,7 +101,7 @@ P3 与 P4 在 P2 完成后可并行。
 | P1-D | P1 文档收尾 | 已完成（475/475） | 移植计划 / PORTING-NOTES / README 同步 |
 | P2-A | 生成后可选合规自检 | 已完成（479/479） | 默认不启用；启用后只报告或按配置失败 |
 | P2-B | 大文档流式生成 | 已完成（482/482） | 保留旧路径；峰值内存随批量大小可控 |
-| P2-C | Table / HeaderFooter / Template | 进行中（C2 已完成，483/483） | 全部 opt-in；新组件生成结果可被 `OFDReader` 读回 |
+| P2-C | Table / HeaderFooter / Template | 进行中（C2、C3 已完成，491/491） | 全部 opt-in；新组件生成结果可被 `OFDReader` 读回 |
 
 P0/P1 统一验收命令：
 
@@ -117,7 +117,7 @@ dotnet test ofdrwNet/tests/Ofd.Tests/Ofd.Tests.csproj -c Release --no-restore --
 
 阶段遗留风险：P1-A 别名表覆盖不全（可显式注入回退）；P1-B CFF/OTF 与 TTC 不支持，生成时保留原字体并写入 `GenerationResult.Warnings`；P1-C 内容哈希命名仅用于新建生成，编辑已有 OFD 时不重命名资源；P2-A 流输出不可定位时跳过检查；P2-B 未提供固定基准脚本，内存收益由 `BatchSize`/`MaxBufferedPages` 限制同时驻留的虚拟页数保证，混合固定虚拟页或编辑页面时自动回退旧路径。
 
-P2-C 子项进度：C1 Table 待开始；C2 HeaderFooter / 页码已完成；C3 Template 待开始。
+P2-C 子项进度：C1 Table 待开始；C2 HeaderFooter / 页码已完成；C3 TextTemplate 受限模板已完成（`TextTemplate`，避免与 OFD 模板页 `Ofd.Core.BasicStructure.PageObj.Template` 撞名）。
 
 明确不做：`ofdrw-converter`、`ofdrw-graphics2d`、PDF/SVG 转换。
 

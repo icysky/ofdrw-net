@@ -111,6 +111,12 @@
   `BatchSize>0` 时逐页完成即交给 `VPageParseEngine` 分批解析并释放，不再保留完整
   `VirtualPage` 列表；`BatchSize=0` 仍走旧路径。仅用于新建且无混合固定页/编辑页的场景，
   页序与 `OnPage` 回调顺序保持不变。
+- 新增 `HeaderFooter`（`IVPageHandler`）：在页面解析前向前景层加入绝对定位页眉/页脚，
+  页码取解析后的实际页序；可串联 `next` 处理器，不侵入正文流。
+- 新增 `TextTemplate`：仅替换 `${name}` 占位符，名称限定字母/数字/下划线/点/短横线，
+  `$$` 转义为字面量 `$`，数据值不做二次解析；不读取文件、不联网、不求值表达式。
+  `CreateParagraphs` 产出相对流段落可直接 `OFDDoc.Add`；`CreateFixedParagraphs` 产出
+  绝对定位段落，需配合 `AddVPage`/虚拟页，放入流式队列会被布局引擎忽略。
 
 ## 4. 修改 / 替换（能力对应，实现不同）
 
