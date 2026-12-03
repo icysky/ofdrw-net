@@ -7,14 +7,14 @@
 | 目录 | 说明 |
 |---|---|
 | [`ofdrwNet/`](ofdrwNet/) | C# / .NET 10 实现，主工程 |
-| [`ofdrwJava/`](ofdrwJava/) | Java 上游参考源码，已同步至 2.5.2 |
+| [`ofdrwJava/`](ofdrwJava/) | Java 上游参考源码，已同步至 2.5.3 |
 | [`docs/`](docs/) | 移植分析、高风险复检与实施计划 |
 | [`tools/`](tools/) | 探针、示例与辅助工具 |
 
 ## 当前状态
 
 - .NET 实现基线：上游 **ofdrw 2.4.0**
-- 本地 Java 参考源码：上游 **2.5.2**（仅作后续对照，尚未全部移植）
+- 本地 Java 参考源码：上游 **2.5.3**（仅作后续对照，尚未全部移植）
 - 已覆盖模块：`Core`、`Pkg`、`Reader`、`Layout`、`Font`、`Sign`、`Gm`、`Crypto`、`Archive`、`Tool`
 - 未移植模块：`ofdrw-converter`、`ofdrw-graphics2d`（PDF/OFD 互转与 AWT Graphics2D 架构依赖）
 - 测试状态：`463/463` 通过
@@ -47,7 +47,7 @@ dotnet test ofdrwNet/tests/Ofd.Tests/Ofd.Tests.csproj -c Release
 - [移植说明](ofdrwNet/PORTING-NOTES.md) — 来源版本、模块映射、新增/修改/移除项
 - [移植分析](docs/ofdrw-net10-porting-analysis.md) — Java → .NET 可行性分析
 - [高风险复检](docs/ofdrw-net10-highrisk-recheck.md) — fmt/XML/字体度量/golden 实证
-- [Java 上游 README](ofdrwJava/README.md) — 2.5.2 上游说明
+- [Java 上游 README](ofdrwJava/README.md) — 2.5.3 上游说明
 
 ## 许可与声明
 

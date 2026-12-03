@@ -13,7 +13,7 @@
 | 上游项目 | OFD Reader & Writer (ofdrw) |
 | 上游地址 | https://gitee.com/ofdrw/ofdrw（作者 Gitee 同步仓库，优先）<br>https://github.com/ofdrw/ofdrw（原始仓库） |
 | 移植基线 | **2.4.0**（本移植实际对照版本） |
-| 本机 Java 参考源码 | `ofdrwJava/` 已同步至上游 **2.5.2**（2026-11-20，MIT） |
+| 本机 Java 参考源码 | `ofdrwJava/` 已同步至上游 **2.5.3**（2026-12-03，MIT） |
 | 上游许可证 | 2.4.0 为 Apache License 2.0；2.5.0 起改为 MIT License |
 | 本项目 | ofdrwNet，C# / .NET 10 |
 | 本项目许可证 | Apache License 2.0 |
