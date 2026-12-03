@@ -49,14 +49,19 @@ public class OFDDocTests : IDisposable
         }
     }
 
+    private static List<string> AllTexts(Ofd.Core.BasicStructure.PageObj.PageObj page) =>
+        page.GetContent()!.GetLayers()
+            .SelectMany(l => l.GetPageBlocks().OfType<TextObject>())
+            .Select(t => string.Concat(t.GetTextCodes().Select(c => c.GetContent())))
+            .ToList();
+
     private static List<string> PageTexts(string path)
     {
         using var reader = new OFDReader(path);
         var result = new List<string>();
         for (int i = 1; i <= reader.GetNumberOfPages(); i++)
         {
-            result.AddRange(Texts(reader.GetPage(i))
-                .Select(t => string.Concat(t.GetTextCodes().Select(c => c.GetContent()))));
+            result.AddRange(AllTexts(reader.GetPage(i)));
         }
         return result;
     }
@@ -350,6 +355,29 @@ public class OFDDocTests : IDisposable
         Assert.True(result.PageCount > 1);
         Assert.Equal(result.PageCount, order.Count);
         Assert.Equal(Enumerable.Range(1, order.Count).Select(i => $"p{i}"), order);
+    }
+
+    [Fact]
+    public void Header_footer_handler_adds_page_decorations()
+    {
+        string outPath = Path.Combine(_root, "header-footer.ofd");
+        var layout = PageLayout.A4();
+
+        using var doc = new OFDDoc(outPath);
+        doc.OnPage(new HeaderFooter(layout, "合同标题", "机密", includePageNumber: true));
+        AddPagedContent(doc, 2);
+
+        var result = doc.Generate();
+
+        using var reader = new OFDReader(outPath);
+        Assert.True(result.PageCount > 1);
+        for (int i = 1; i <= reader.GetNumberOfPages(); i++)
+        {
+            var texts = AllTexts(reader.GetPage(i));
+            Assert.Contains("合同标题", texts);
+            Assert.Contains(texts, t => t.StartsWith("机密"));
+            Assert.Contains(texts, t => t.EndsWith(i.ToString()));
+        }
     }
 
     [Fact]

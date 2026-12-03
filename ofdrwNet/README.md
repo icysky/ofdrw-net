@@ -117,6 +117,20 @@ var result = doc.Generate(); // PageCount 为实际页数
 
 `BatchSize=0` 保持旧行为；混合固定虚拟页或编辑已有文档时自动回退旧路径，页序不变。
 
+需要页眉页脚和页码时，用页面处理器在正文之外添加装饰：
+
+```csharp
+using Ofd.Layout.Element;
+
+var layout = PageLayout.A4();
+using var doc = new OFDDoc("out.ofd");
+doc.OnPage(new HeaderFooter(layout, header: "合同标题", footer: "机密", includePageNumber: true));
+doc.Add(new Paragraph("正文", 5));
+var result = doc.Generate();
+```
+
+页眉页脚以绝对定位写入前景层，页码取解析后的实际页序；处理器可串联，`next` 参数用于继续原有回调。
+
 ### 2. 读取内容
 
 ```csharp
