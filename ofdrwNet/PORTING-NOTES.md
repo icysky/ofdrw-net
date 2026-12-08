@@ -218,7 +218,7 @@
   `RawMemory`：JPEG/PNG 原样写入资源（OFD 支持 JPEG，扫描件不必重编码），
   其他格式用 SkiaSharp 解码后转 PNG；JPX/JPEG2000 等无法解码的记 `PDF_IMPORT_IMAGE_FAILED`。
 - 限制：不解析 Form XObject 内的路径；文字裁剪（`TextRenderingMode.*Clip`）未应用
-  （记 `PDF_IMPORT_CLIP_UNSUPPORTED`）；文字/图片/路径的层叠顺序固定为路径→图片→文字；
+  （记 `PDF_IMPORT_CLIP_UNSUPPORTED`）；路径与图片按内容流顺序输出、文字固定在最上层（文字与图形间的相对层叠未保留）；
   斜向（非 90° 整数倍）文字按最近的轴向输出（记 `PDF_IMPORT_TEXT_ORIENTATION_UNSUPPORTED`）；
   加密 PDF 需提供 `Password`，否则以 `PDF_IMPORT_ENCRYPTED` 拒绝。
 
