@@ -342,6 +342,107 @@ public class PdfImportConversionTests : IDisposable
     }
 
     [Fact]
+    public void Convert_keeps_rotated_text_direction()
+    {
+        string pdf = _workspace.PathOf("rotated-text.pdf");
+        CreatePdfWithRotatedText(pdf);
+
+        string output = _workspace.PathOf("rotated-text.ofd");
+        var result = _converter.Convert(pdf, output);
+
+        Assert.True(result.IsSuccess);
+        Assert.DoesNotContain(
+            result.Diagnostics,
+            d => d.Code == ConversionDiagnosticCodes.PdfImportTextOrientationUnsupported);
+
+        var texts = ReadTextObjects(output);
+
+        var horizontal = texts.FirstOrDefault(t => t.Direction == Ofd.Core.Text.Text.Direction.Angle_0);
+        Assert.True(horizontal.Codes >= 10, "水平文字应合并为一个 TextObject");
+
+        var rotated = texts.FirstOrDefault(t => t.Direction == Ofd.Core.Text.Text.Direction.Angle_90);
+        Assert.True(rotated.Codes >= 7, "旋转文字应合并为一个 TextObject 并带 90 度阅读方向");
+        Assert.InRange(rotated.X, 34d, 37d);
+        Assert.InRange(rotated.Y, 69d, 72d);
+    }
+
+    [Fact]
+    public void Convert_renders_rotated_text_downwards()
+    {
+        string pdf = _workspace.PathOf("rotated-render.pdf");
+        CreatePdfWithRotatedText(pdf);
+
+        string output = _workspace.PathOf("rotated-render.ofd");
+        Assert.True(_converter.Convert(pdf, output).IsSuccess);
+
+        using var reader = new OFDReader(output);
+        using var page = new OfdToImageConverter().RenderPage(reader, 1, new OfdToImageOptions { Dpi = 96 });
+
+        // 锚点约 (35.3mm, 70.6mm) ≈ (133px, 267px)，文字向下延伸约 30mm
+        Assert.True(HasInk(page.Bitmap, 120, 270, 60, 70), "旋转文字应向下延伸");
+    }
+
+    private static bool HasInk(SKBitmap bitmap, int x, int y, int width, int height)
+    {
+        for (int py = y; py < Math.Min(bitmap.Height, y + height); py++)
+        {
+            for (int px = x; px < Math.Min(bitmap.Width, x + width); px++)
+            {
+                var pixel = bitmap.GetPixel(px, py);
+                if (pixel.Red < 160 && pixel.Green < 160 && pixel.Blue < 160) return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static List<(Ofd.Core.Text.Text.Direction Direction, int Codes, double X, double Y)> ReadTextObjects(
+        string ofdPath)
+    {
+        using var reader = new OFDReader(ofdPath);
+        var result = new List<(Ofd.Core.Text.Text.Direction, int, double, double)>();
+
+        foreach (var item in PageContentWalker.Walk(reader, 1))
+        {
+            if (item.Element is not Ofd.Core.BasicStructure.PageObj.Layer.Block.TextObject text) continue;
+
+            var codes = text.GetTextCodes();
+            if (codes.Count == 0) continue;
+
+            result.Add((text.GetReadDirection(), codes.Count, codes[0].GetX() ?? 0d, codes[0].GetY() ?? 0d));
+        }
+
+        return result;
+    }
+
+    private static void CreatePdfWithRotatedText(string path)
+    {
+        string fontPath = Ofd.Font.BuiltinFonts.NotoSerifPath()!;
+        Assert.True(File.Exists(fontPath), $"缺少内置字体：{fontPath}");
+
+        using var document = new PdfSharp.Pdf.PdfDocument();
+        var page = document.AddPage();
+        page.Width = PdfSharp.Drawing.XUnit.FromMillimeter(210d);
+        page.Height = PdfSharp.Drawing.XUnit.FromMillimeter(297d);
+
+        using var graphics = PdfSharp.Drawing.XGraphics.FromPdfPage(page);
+        var typeface = new PdfSharp.Drawing.XGlyphTypeface(PdfSharp.Drawing.XFontSource.CreateFromFile(fontPath));
+        var font = new PdfSharp.Drawing.XFont(
+            typeface,
+            12d,
+            new PdfSharp.Drawing.XPdfFontOptions(PdfSharp.Pdf.PdfFontEmbedding.TryComputeSubset));
+
+        graphics.DrawString("HORIZONTAL", font, PdfSharp.Drawing.XBrushes.Black, 20d, 40d);
+
+        graphics.Save();
+        graphics.RotateAtTransform(90d, new PdfSharp.Drawing.XPoint(100d, 200d));
+        graphics.DrawString("ROTATED", font, PdfSharp.Drawing.XBrushes.Black, 100d, 200d);
+        graphics.Restore();
+
+        document.Save(path);
+    }
+
+    [Fact]
     public void Convert_applies_clipping_to_paths()
     {
         string pdf = _workspace.PathOf("clip-path.pdf");

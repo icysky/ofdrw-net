@@ -569,10 +569,11 @@ internal sealed class PdfOfdImporter : IDisposable
         }
     }
 
-    /// <summary>导入文字：按字体/字号/颜色/基线把相邻字母合成一个 TextObject，逐字给出精确坐标。</summary>
+    /// <summary>导入文字：按字体/字号/颜色/书写方向把相邻字母合成一个 TextObject，逐字给出精确坐标。</summary>
     private void ImportText(PdfPage page, PageMapper mapper, CT_PageBlock layer, int pageNumber)
     {
         var run = new List<Letter>();
+        int runAngle = 0;
 
         foreach (var letter in page.Letters)
         {
@@ -597,33 +598,72 @@ internal sealed class PdfOfdImporter : IDisposable
                 HasUnsupported = true;
             }
 
-            if (letter.TextOrientation != TextOrientation.Horizontal)
+            if (letter.TextOrientation == TextOrientation.Other)
             {
                 Warn(
                     ConversionDiagnosticCodes.PdfImportTextOrientationUnsupported,
-                    $"第 {pageNumber} 页存在旋转文字，暂按水平文字输出");
+                    $"第 {pageNumber} 页存在斜向文字，已按最近的水平/垂直方向输出");
                 HasUnsupported = true;
             }
 
-            if (run.Count > 0 && !SameRun(run[0], letter))
+            int angle = ReadDirectionOf(letter, mapper);
+
+            if (run.Count > 0 && !SameRun(run[0], letter, mapper, angle, runAngle))
             {
-                FlushRun(run, mapper, layer, pageNumber);
+                FlushRun(run, runAngle, mapper, layer);
                 run.Clear();
             }
 
+            if (run.Count == 0) runAngle = angle;
             run.Add(letter);
         }
 
-        if (run.Count > 0) FlushRun(run, mapper, layer, pageNumber);
+        if (run.Count > 0) FlushRun(run, runAngle, mapper, layer);
     }
 
-    private static bool SameRun(Letter first, Letter current) =>
-        string.Equals(first.FontName, current.FontName, StringComparison.Ordinal)
-        && Math.Abs(first.PointSize - current.PointSize) < 0.01d
-        && Math.Abs(first.StartBaseLine.Y - current.StartBaseLine.Y) < 0.5d
-        && string.Equals(ColorKey(first), ColorKey(current), StringComparison.Ordinal);
+    /// <summary>由基线向量在 OFD 页面空间中的方向推导阅读方向（自动包含页面 /Rotate 的影响）。</summary>
+    private static int ReadDirectionOf(Letter letter, PageMapper mapper)
+    {
+        var (x0, y0) = mapper.Map(letter.StartBaseLine.X, letter.StartBaseLine.Y);
+        var (x1, y1) = mapper.Map(letter.EndBaseLine.X, letter.EndBaseLine.Y);
 
-    private void FlushRun(List<Letter> run, PageMapper mapper, CT_PageBlock layer, int pageNumber)
+        double dx = x1 - x0;
+        double dy = y1 - y0;
+
+        if (Math.Abs(dx) < 1e-6 && Math.Abs(dy) < 1e-6)
+        {
+            return letter.TextOrientation switch
+            {
+                TextOrientation.Rotate90 => 90,
+                TextOrientation.Rotate180 => 180,
+                TextOrientation.Rotate270 => 270,
+                _ => 0,
+            };
+        }
+
+        if (Math.Abs(dx) >= Math.Abs(dy)) return dx >= 0 ? 0 : 180;
+        return dy >= 0 ? 90 : 270;
+    }
+
+    /// <summary>同一行的判定：字体/字号/颜色/方向一致，且垂直方向的基线位置相同。</summary>
+    private static bool SameRun(Letter first, Letter current, PageMapper mapper, int angle, int runAngle)
+    {
+        if (angle != runAngle) return false;
+        if (!string.Equals(first.FontName, current.FontName, StringComparison.Ordinal)) return false;
+        if (Math.Abs(first.PointSize - current.PointSize) >= 0.01d) return false;
+        if (!string.Equals(ColorKey(first), ColorKey(current), StringComparison.Ordinal)) return false;
+
+        return Math.Abs(LineOffset(first, mapper, angle) - LineOffset(current, mapper, angle)) < 0.5d;
+    }
+
+    /// <summary>基线在「行方向」上的偏移：水平文字取 y，垂直文字取 x。</summary>
+    private static double LineOffset(Letter letter, PageMapper mapper, int angle)
+    {
+        var (x, y) = mapper.Map(letter.StartBaseLine.X, letter.StartBaseLine.Y);
+        return angle is 90 or 270 ? x : y;
+    }
+
+    private void FlushRun(List<Letter> run, int angle, PageMapper mapper, CT_PageBlock layer)
     {
         if (run.Count == 0) return;
 
@@ -636,8 +676,8 @@ internal sealed class PdfOfdImporter : IDisposable
         text.SetFill(true);
         text.SetFillColor(CT_Color.Rgb(ToChannels(ToRgb(GetFillColor(run[0])))));
 
-        if (mapper.Rotation != 0)
-            text.SetReadDirection(DirectionExtensions.GetInstance(mapper.Rotation.ToString(CultureInfo.InvariantCulture)));
+        if (angle != 0)
+            text.SetReadDirection(DirectionExtensions.GetInstance(angle.ToString(CultureInfo.InvariantCulture)));
 
         foreach (var letter in run)
         {
