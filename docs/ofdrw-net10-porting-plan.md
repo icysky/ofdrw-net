@@ -179,6 +179,7 @@ P2-C 限制：Table 输出绝对定位虚拟页，需通过 `OFDDoc.AddVPage` �
 - 新依赖仅限 MIT/Apache 类；ImageSharp 为 Six Labors Split License，需单独许可审查。
 - 只借鉴参考项目的能力契约与失败语义，不复制源码；如引用，必须保留 MIT 版权声明并更新 `NOTICE`/`THIRD-PARTY-NOTICES.md`。
 - P9-A 已提供 `PageContentWalker`/`PageGraphicItem`，`CompositeObject` 作为叶子返回，其 ResourceID 内容由后续阶段解析。
+- 功能矩阵测试位于 `tests/Ofd.Tests/Integration/FeatureMatrix`：新增能力应同时补单功能隔离用例与混合流水线用例。
 
 ## 5. 残余风险登记
 

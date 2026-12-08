@@ -83,6 +83,9 @@
 - xUnit 测试 400+ 个测试方法：单元、集成、端到端、结构签名 golden、Java 对拍。
 - golden 基线覆盖：`STBase.fmt` 数字格式、XML 序列化字节、排版/注释/加密/签章/签名/水印结构。
 - 双向互操作验证：Java 签名 → C# 验证，C# 签名 → Java 验证。
+- 功能矩阵：`tests/Ofd.Tests/Integration/FeatureMatrix`；`FeatureIsolationTests` 覆盖单项能力，
+  `FeatureCombinationTests` 覆盖生成组件/选项组合与签名、加密、归档、合并、删页流水线；
+  `FeatureWorkspace` 统一临时目录与读回/签名/加密/归档/合并助手。
 - 工具：`tools/Smoke`（最小控制台验证）；Java 对拍探针 `tools/javaprobe`、
   `tools/SignProbe` 位于开发仓库根目录（与 Java 参考源码同仓）。
 

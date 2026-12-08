@@ -6,7 +6,7 @@
 > [PORTING-NOTES.md](PORTING-NOTES.md)；许可与第三方声明见 [LICENSE](LICENSE)、[NOTICE](NOTICE)。
 
 - **类级 1:1 移植**：Java 侧 454 个类全部对应实现（`pkg` 中 3 个 DOM 工具类按等价能力合并）
-- **测试**：469 个测试（单元 + 端到端 + 结构签名 golden + Java 对拍）
+- **测试**：534 个测试（单元 + 端到端 + 功能矩阵 + 结构签名 golden + Java 对拍）
   > 其中 2 个排版测试（`OpticalKerningTests`、`CanvasFontParsingTests`）需要自备仿宋字体；
   > 公开仓库不包含该字体，未放置字体时这两个测试会失败，见
   > [src/Ofd.Font/Assets/FangSong/README.md](src/Ofd.Font/Assets/FangSong/README.md)。
@@ -252,7 +252,18 @@ dotnet build tests\Ofd.Tests\Ofd.Tests.csproj -c Release -m:1 -p:UseSharedCompil
 # 分批测试（测试已串行化：xunit.runner.json 关闭并行）
 dotnet test -c Release --no-build --filter "FullyQualifiedName~Ofd.Tests.Layout"
 dotnet test -c Release --no-build --filter "FullyQualifiedName~Ofd.Tests.Archive|FullyQualifiedName~Ofd.Tests.Integration"
+
+# 功能矩阵：单功能隔离 / 混合流水线
+dotnet test -c Release --no-build --filter "FullyQualifiedName~FeatureIsolationTests"
+dotnet test -c Release --no-build --filter "FullyQualifiedName~FeatureCombinationTests"
+
+# 单项功能（示例：表格续页与表头重复）
+dotnet test -c Release --no-build --filter "FullyQualifiedName~FeatureIsolationTests.Table_generates_pages_and_repeats_header"
 ```
+
+> 功能矩阵位于 `tests/Ofd.Tests/Integration/FeatureMatrix`：`FeatureIsolationTests` 每项能力独立构造与断言，
+> `FeatureCombinationTests` 覆盖生成组件组合、选项组合与签名/归档/合并/删页流水线；
+> 共享 `FeatureWorkspace` 提供临时目录、文档构造、读回、签名、加密、归档、合并与删页助手。
 
 > **内存提示**：测试集包含 SkiaSharp 图像/字体用例，一次性跑全量在低内存机器上可能吃紧。
 > 建议按命名空间分批执行；仓库内的 `tools/Smoke` 提供不启动 testhost 的最小验证（约 60 MB）。

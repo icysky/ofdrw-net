@@ -18,7 +18,7 @@
 - 已覆盖模块：`Core`、`Pkg`、`Reader`、`Layout`、`Font`、`Sign`、`Gm`、`Crypto`、`Archive`、`Tool`、`Conversion`
 - 转换能力：按 P9 分阶段推进，当前已完成 Reader 通用图元遍历器与转换契约骨架；PDF/SVG/OFD 互转尚未实现
 - 转换参考评估见 `docs/ofdrw-net10-porting-plan.md` 的 P8 小节，阶段路线见 P9
-- 测试状态：`511/511` 通过
+- 测试状态：`534/534` 通过
 
 ## 快速开始
 
