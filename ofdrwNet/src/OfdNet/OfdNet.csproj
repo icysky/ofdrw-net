@@ -23,6 +23,7 @@
     <ProjectReference Include="..\Ofd.Font\Ofd.Font.csproj" />
     <ProjectReference Include="..\Ofd.Layout\Ofd.Layout.csproj" />
     <ProjectReference Include="..\Ofd.Archive\Ofd.Archive.csproj" />
+    <ProjectReference Include="..\Ofd.Conversion\Ofd.Conversion.csproj" />
     <ProjectReference Include="..\Ofd.Tool\Ofd.Tool.csproj" />
   </ItemGroup>
 

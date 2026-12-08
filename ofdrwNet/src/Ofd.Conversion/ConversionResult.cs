@@ -1,0 +1,82 @@
+namespace Ofd.Conversion;
+
+/// <summary>转换结果状态。</summary>
+public enum ConversionStatus
+{
+    /// <summary>转换成功并已写出结果。</summary>
+    Succeeded,
+
+    /// <summary>按策略拒绝转换（输入/输出不满足约束），未写出结果。</summary>
+    Rejected,
+
+    /// <summary>转换过程中失败，未写出结果或已回滚。</summary>
+    Failed,
+}
+
+/// <summary>诊断级别。</summary>
+public enum ConversionDiagnosticSeverity
+{
+    Info,
+    Warning,
+    Error,
+}
+
+/// <summary>转换诊断项：稳定错误码 + 级别 + 可读消息。</summary>
+public sealed record ConversionDiagnostic(string Code, ConversionDiagnosticSeverity Severity, string Message);
+
+/// <summary>转换诊断错误码。</summary>
+public static class ConversionDiagnosticCodes
+{
+    public const string InputNotFound = "INPUT_NOT_FOUND";
+    public const string InputTooLarge = "INPUT_TOO_LARGE";
+    public const string PageLimitExceeded = "PAGE_LIMIT_EXCEEDED";
+    public const string OutputTooLarge = "OUTPUT_TOO_LARGE";
+    public const string OutputExists = "OUTPUT_EXISTS";
+    public const string OutputSameAsInput = "OUTPUT_SAME_AS_INPUT";
+    public const string OutputDirectoryMissing = "OUTPUT_DIRECTORY_MISSING";
+    public const string Cancelled = "CANCELLED";
+    public const string UnsupportedInput = "UNSUPPORTED_INPUT";
+}
+
+/// <summary>转换异常基类；<see cref="Code"/> 为稳定诊断码。</summary>
+public class ConversionException : Exception
+{
+    public ConversionException(string code, string message, Exception? innerException = null)
+        : base(message, innerException)
+    {
+        Code = code;
+    }
+
+    /// <summary>稳定诊断码，见 <see cref="ConversionDiagnosticCodes"/>。</summary>
+    public string Code { get; }
+}
+
+/// <summary>按策略拒绝转换（输入/输出约束不满足），通常无需重试。</summary>
+public sealed class ConversionRejectedException : ConversionException
+{
+    public ConversionRejectedException(string code, string message, Exception? innerException = null)
+        : base(code, message, innerException)
+    {
+    }
+}
+
+/// <summary>转换结果汇总。</summary>
+public sealed class ConversionResult
+{
+    public ConversionStatus Status { get; init; }
+
+    /// <summary>输出文件绝对路径；未写出时为 null。</summary>
+    public string? OutputPath { get; init; }
+
+    /// <summary>输出字节数；未写出时为 null。</summary>
+    public long? OutputBytes { get; init; }
+
+    public TimeSpan Elapsed { get; init; }
+
+    public IReadOnlyList<ConversionDiagnostic> Diagnostics { get; init; } = Array.Empty<ConversionDiagnostic>();
+
+    public bool IsSuccess => Status == ConversionStatus.Succeeded;
+
+    public IReadOnlyList<ConversionDiagnostic> Warnings =>
+        Diagnostics.Where(d => d.Severity == ConversionDiagnosticSeverity.Warning).ToArray();
+}

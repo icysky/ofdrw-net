@@ -56,6 +56,11 @@
     <Description>OFD 工具：文档合并、页面删除、裸文档构造。</Description>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Ofd.Conversion'">
+    <PackageId>OfdNet.Conversion</PackageId>
+    <Description>OFD 转换基础设施：预算、取消、诊断与原子写出（P9 阶段）。</Description>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'OfdNet'">
     <PackageId>OfdNet</PackageId>
     <Description>OfdNet 元包：一次安装 OFD 读取、编辑、排版、签章、加密、OFD-A 与合并全部模块。</Description>
