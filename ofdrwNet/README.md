@@ -6,7 +6,7 @@
 > [PORTING-NOTES.md](PORTING-NOTES.md)；许可与第三方声明见 [LICENSE](LICENSE)、[NOTICE](NOTICE)。
 
 - **类级 1:1 移植**：Java 侧 454 个类全部对应实现（`pkg` 中 3 个 DOM 工具类按等价能力合并）
-- **测试**：534 个测试（单元 + 端到端 + 功能矩阵 + 结构签名 golden + Java 对拍）
+- **测试**：541 个测试（单元 + 端到端 + 功能矩阵 + 结构签名 golden + Java 对拍）
   > 其中 2 个排版测试（`OpticalKerningTests`、`CanvasFontParsingTests`）需要自备仿宋字体；
   > 公开仓库不包含该字体，未放置字体时这两个测试会失败，见
   > [src/Ofd.Font/Assets/FangSong/README.md](src/Ofd.Font/Assets/FangSong/README.md)。
@@ -242,6 +242,29 @@ using (var merger = new OFDMerger("merged.ofd"))
 using (var deleter = new OFDPageDeleter("merged.ofd", "trimmed.ofd"))
     deleter.Delete(0);              // 索引从 0 起
 ```
+
+### 7. OFD→SVG
+
+```csharp
+using Ofd.Conversion;
+using Ofd.Conversion.Svg;
+
+// 单页导出为文件（校验预算、原子写出）
+var result = new OfdToSvgConverter().ConvertPage("in.ofd", 1, "page-1.svg",
+    new ConversionOptions { Overwrite = true });
+Console.WriteLine($"{result.OutputBytes} 字节，警告 {result.Warnings.Count} 条");
+
+// 只取 SVG 字符串（预览/测试）
+using var reader = new OFDReader("in.ofd");
+var page = new OfdToSvgConverter().RenderPage(reader, 1,
+    new OfdToSvgOptions { BackgroundColor = "#FFFFFF" });
+File.WriteAllText("page-1.svg", page.Svg);
+```
+
+单页自包含：字体与图片默认内嵌为 data URI；文本保留 DeltaX/DeltaY 与阅读方向。
+`CompositeObject`、文字裁剪、TTC 字体、未知图片格式会记录警告并跳过；
+`FailOnUnsupported = true` 时改为抛出 `ConversionRejectedException`。
+当前仅支持单页与灰度/RGB 颜色。
 
 ## 构建与测试
 

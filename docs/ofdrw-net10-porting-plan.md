@@ -167,7 +167,7 @@ P2-C 限制：Table 输出绝对定位虚拟页，需通过 `OFDDoc.AddVPage` �
 |---|---|---|---|
 | P9-A | Reader 通用图元遍历器 | 已完成（502/502） | `PageContentWalker` 覆盖 Text/Path/Image/嵌套页块/模板顺序与 CTM 累积；既有 498 项无回归 |
 | P9-B | 转换契约与预算骨架 | 已完成（511/511） | 选项/结果、输入预算、取消、原子写出、明确拒绝；不产出转换文件 |
-| P9-C | OFD→SVG | 待开始 | 单页自包含 SVG；字体/图片内嵌或明确拒绝；不静默丢图元 |
+| P9-C | OFD→SVG | 已完成（541/541） | 单页自包含 SVG；字体/图片内嵌或明确拒绝；不静默丢图元 |
 | P9-D | 纯文本 / 图片→OFD | 待开始 | 复用 `OFDDoc`；图片一图一页；JBIG2 明确拒绝 |
 | P9-E | OFD→PNG/JPEG | 待开始 | SkiaSharp 直接栅格化；不新增原生 PDF 依赖 |
 | P9-F | OFD→PDF | 待开始 | PdfSharpCore；文本/路径/图片/裁剪；CGTransform 仅受限 profile |
@@ -180,6 +180,8 @@ P2-C 限制：Table 输出绝对定位虚拟页，需通过 `OFDDoc.AddVPage` �
 - 只借鉴参考项目的能力契约与失败语义，不复制源码；如引用，必须保留 MIT 版权声明并更新 `NOTICE`/`THIRD-PARTY-NOTICES.md`。
 - P9-A 已提供 `PageContentWalker`/`PageGraphicItem`，`CompositeObject` 作为叶子返回，其 ResourceID 内容由后续阶段解析。
 - 功能矩阵测试位于 `tests/Ofd.Tests/Integration/FeatureMatrix`：新增能力应同时补单功能隔离用例与混合流水线用例。
+
+P9-C 限制：仅单页；`CompositeObject`、文字裁剪、TTC 字体、未知图片格式与不支持的路径操作符会记录警告并跳过，`FailOnUnsupported=true` 时中止；颜色目前支持灰度/RGB，索引色与 CMYK 明确警告；字体和图片默认内嵌为 data URI。
 
 ## 5. 残余风险登记
 

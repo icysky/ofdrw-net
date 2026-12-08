@@ -16,9 +16,9 @@
 - .NET 实现基线：上游 **ofdrw 2.4.0**
 - 本地 Java 参考源码：上游 **2.5.3**（仅作后续对照，尚未全部移植）
 - 已覆盖模块：`Core`、`Pkg`、`Reader`、`Layout`、`Font`、`Sign`、`Gm`、`Crypto`、`Archive`、`Tool`、`Conversion`
-- 转换能力：按 P9 分阶段推进，当前已完成 Reader 通用图元遍历器与转换契约骨架；PDF/SVG/OFD 互转尚未实现
+- 转换能力：按 P9 分阶段推进，已完成 Reader 通用图元遍历器、转换契约骨架与单页 OFD→SVG；PDF/SVG 反向与 OFD 互转尚未实现
 - 转换参考评估见 `docs/ofdrw-net10-porting-plan.md` 的 P8 小节，阶段路线见 P9
-- 测试状态：`534/534` 通过
+- 测试状态：`541/541` 通过
 
 ## 快速开始
 

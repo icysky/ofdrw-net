@@ -144,6 +144,16 @@
   预算拒绝使用 `ConversionRejectedException`，错误码见 `ConversionDiagnosticCodes`。
 - 原子写出失败时保留原文件并清理临时文件；`Overwrite=false` 时目标存在直接拒绝。
 
+### 3.10 OFD→SVG（P9-C）
+
+- 新增 `OfdToSvgConverter` / `OfdToSvgOptions` / `SvgPageResult`（`Ofd.Conversion.Svg`）：
+  `ConvertPage` 校验预算并原子写出单页 SVG；`RenderPage` 直接返回 SVG 字符串与诊断。
+- 支持文本、路径、图片、CTM、透明度与裁剪；字体/图片默认以 data URI 内嵌（`@font-face` / `<image>`），
+  文本保留 DeltaX/DeltaY 逐字定位与阅读方向旋转。
+- 无法可靠表达时记录 `SVG_*` 诊断并跳过：`CompositeObject`、文字裁剪、TTC 字体、未知图片格式、
+  不支持的路径操作符；`FailOnUnsupported=true` 时以 `ConversionRejectedException` 中止。
+- 颜色支持灰度与 RGB；索引色、CMYK 及其他通道数记录警告并使用默认颜色。
+
 ## 4. 修改 / 替换（能力对应，实现不同）
 
 | 上游实现 | 本项目实现 | 说明 |
