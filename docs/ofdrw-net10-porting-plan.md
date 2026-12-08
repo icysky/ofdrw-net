@@ -6,7 +6,7 @@
 ## 1. 范围
 
 ### 交付能力
-OFD 生成、解析、内容编辑、签章/验签（SES v1 / v4 / v5、GB/T 35275）、加密容器（口令/证书）、拆分/合并/删页、OFD-A 归档检查与转换（GB/T 42133-2022）；转换能力按 P9 分阶段补充（当前完成 Reader 通用图元遍历）。
+OFD 生成、解析、内容编辑、签章/验签（SES v1 / v4 / v5、GB/T 35275）、加密容器（口令/证书）、拆分/合并/删页、OFD-A 归档检查与转换（GB/T 42133-2022）；转换能力按 P9 分阶段补充（当前完成 OFD→SVG / PNG / JPEG / PDF 与纯文本、图片→OFD）。
 
 ### 转换能力（2026-12-08 解除排除，分阶段实施）
 - 原排除项 `ofdrw-converter`、`ofdrw-graphics2d` 与 PDF/SVG 转换已由用户解除限制，按 P9 路线分阶段推进。
@@ -170,7 +170,7 @@ P2-C 限制：Table 输出绝对定位虚拟页，需通过 `OFDDoc.AddVPage` �
 | P9-C | OFD→SVG | 已完成（541/541） | 单页自包含 SVG；字体/图片内嵌或明确拒绝；不静默丢图元 |
 | P9-D | 纯文本 / 图片→OFD | 已完成（549/549） | 复用 `OFDDoc`；图片一图一页；JBIG2 解码支持 |
 | P9-E | OFD→PNG/JPEG | 已完成（554/554） | SkiaSharp 直接栅格化；不新增原生 PDF 依赖 |
-| P9-F | OFD→PDF | 待开始 | PdfSharpCore；文本/路径/图片/裁剪；CGTransform 仅受限 profile |
+| P9-F | OFD→PDF | 已完成（565/565） | PDFsharp 6.2.4；文字/路径/图片/裁剪按矢量输出；字体优先内嵌 OFD 自带文件 |
 | P9-G | PDF→OFD | 待开始 | 双层或受限矢量；PDFium/PdfPig；转换后签名失效需重签 |
 
 阶段约束：
@@ -186,6 +186,8 @@ P9-C 限制：仅单页；`CompositeObject`、文字裁剪、TTC 字体、TIFF/J
 P9-D 限制：文本仅接受严格 UTF-8；图片一图一页，默认等比缩放到版心并居中；JBIG2 依赖 `JBig2Decoder.NETStandard 1.5.2`（MIT/BSD-3-Clause，无其他依赖），仅解码第一页二值图；不支持 JPEG2000/TIFF 等未接入的格式。
 
 P9-E 限制：SkiaSharp 直接栅格化；`CompositeObject`、文字裁剪、HScale/CharDirection 会记录警告并跳过或忽略；颜色仅支持灰度/RGB；JPEG 无透明通道；默认白底，可设透明背景；`MaxPixels` 默认 5000 万，超出明确拒绝。
+
+P9-F 限制：使用 PDFsharp 6.2.4（MIT，原生 net10.0）直接写矢量页，不做栅格化；文字/路径/图片保持可缩放，页面尺寸按毫米换算为点（A4=595.28×841.89pt）。字体优先内嵌 OFD 自带字体文件（TTF/OTF 子集），无可用文件时依次尝试调用方 `FontFileResolver`、系统字体、内置 Noto Serif SC（OFL），并记录 `PDF_FONT_SUBSTITUTED`；TTC 字体集合不内嵌。`CompositeObject`、文字裁剪、`CharDirection`、HScale 会记录警告并跳过或忽略；文字仅输出填充，描边文字记 `PDF_TEXT_STROKE_UNSUPPORTED`；透明度（`Alpha`）不输出，记 `PDF_ALPHA_UNSUPPORTED`；颜色仅支持灰度/RGB，索引色与 CMYK 明确警告。`FailOnUnsupported=true` 时先中止再写出，不产生半成品文件。
 
 ## 5. 残余风险登记
 

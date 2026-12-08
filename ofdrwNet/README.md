@@ -26,7 +26,7 @@
 | `Ofd.Layout` | `ofdrw-layout` | 排版引擎：Div 树 → 分段 → 虚拟页面 → 页面图元 |
 | `Ofd.Archive` | `ofdrw-archive` | OFD-A 合规检查（23 条规则）与转换（23 个处理器） |
 | `Ofd.Tool` | `ofdrw-tool` | 文档合并、页面删除、裸文档构造 |
-| `Ofd.Conversion` | —（P9 新增） | 转换基础设施：预算、取消、诊断与原子写出 |
+| `Ofd.Conversion` | —（P9 新增） | 格式转换：OFD→SVG/PNG/JPEG/PDF、纯文本/图片→OFD，含预算、取消、诊断与原子写出 |
 
 ## 快速上手
 
@@ -303,6 +303,28 @@ new OfdToImageConverter().ConvertPage("in.ofd", 1, "page.jpg",
 使用 SkiaSharp 直接栅格化，不依赖 PDF 引擎；包内 JBIG2 会先解码再绘制。
 PNG 可设 `BackgroundColor = SKColors.Transparent`；JPEG 无透明通道。
 `MaxPixels` 默认 5000 万，超出抛出 `RASTER_PAGE_TOO_LARGE`。
+
+### 10. OFD→PDF
+
+```csharp
+using Ofd.Conversion;
+using Ofd.Conversion.Pdf;
+
+// 整份文档 → 单个 PDF
+var result = new OfdToPdfConverter().Convert("in.ofd", "out.pdf",
+    new ConversionOptions { Overwrite = true },
+    new OfdToPdfOptions { Title = "合同" });
+
+// 只导出指定页
+new OfdToPdfConverter().ConvertPage("in.ofd", 1, "page-1.pdf");
+```
+
+基于 **PDFsharp 6.2.4**（MIT）直接写矢量页，文字、路径、图片都保持矢量、可缩放。
+页面尺寸按毫米换算为点（A4 = 595.28 × 841.89 pt），图元 CTM 与裁剪区一并映射。
+字体优先内嵌 OFD 自带的 TTF/OTF 子集；没有可用文件时依次尝试 `FontFileResolver`
+回调、系统字体、内置 Noto Serif SC（OFL），并记录 `PDF_FONT_SUBSTITUTED`。
+`CompositeObject`、文字裁剪、描边文字与透明度会记录警告并跳过或忽略，
+`FailOnUnsupported = true` 时抛出 `ConversionRejectedException`。
 
 ## 构建与测试
 
@@ -650,7 +672,7 @@ java -cp "<cp>;tools\javaprobe\classes" Probe validate tools\javaprobe\out\cs-se
 src/
   Ofd.Core/  Ofd.Pkg/  Ofd.Reader/  Ofd.Crypto/  Ofd.Sign/
   Ofd.Gm/    Ofd.Font/ Ofd.Layout/  Ofd.Archive/ Ofd.Tool/
-  Ofd.Conversion/            转换契约与预算（P9）
+  Ofd.Conversion/            格式转换（SVG/PNG/JPEG/PDF 与文本/图片→OFD，P9）
 tests/Ofd.Tests/           单元 / 集成 / golden 测试
 tools/Smoke/               最小控制台验证程序（不启动 testhost）
 ```

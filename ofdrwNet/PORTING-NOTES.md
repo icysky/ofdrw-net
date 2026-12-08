@@ -173,6 +173,27 @@
 - `MaxPixels` 默认 5000 万，超出以 `RASTER_PAGE_TOO_LARGE` 拒绝；`FailOnUnsupported=true`
   时对无法可靠表达的图元中止。
 
+### 3.13 OFD→PDF（P9-F）
+
+- 新增 `OfdToPdfConverter` / `OfdToPdfOptions`（`Ofd.Conversion.Pdf`）：`Convert` 输出整份
+  文档的单个 PDF，`ConvertPage` 输出指定单页；两者都走 `ConversionContext` 的预算校验、
+  `FailOnUnsupported` 判定与 `AtomicFileWriter` 原子替换。
+- 使用 **PDFsharp 6.2.4**（MIT，原生 net10.0）直接写矢量页，不经栅格化：页面尺寸按毫米换算
+  为点（`page.Width/Height = XUnit.FromMillimeter`），图元 CTM 先乘 72/25.4 再交给
+  `XGraphics.MultiplyTransform`，因此页内坐标可以直接沿用 OFD 的毫米值。
+- 文字按 `TextCode` 逐字绘制（保留 DeltaX/DeltaY 与阅读方向旋转），字体解析顺序为：
+  OFD 自带字体文件（TTF/OTF，`XFontSource` + `XGlyphTypeface` + `TryComputeSubset`）→
+  调用方 `FontFileResolver` 回调 → 系统字体（Windows 下开启 PDFsharp 内置解析器）→
+  内置 Noto Serif SC（OFL，记 `PDF_FONT_SUBSTITUTED`）。TTC 字体集合不内嵌。
+- 路径通过 `OfdPathGeometry.TryBuildPdf` 生成 `XGraphicsPath`（PDFsharp 无 `MoveTo`，
+  统一用 `StartFigure` + `AddLine`，二次曲线按 2/3 控制点转三次贝塞尔）；裁剪区的 CTM 只能
+  预乘到路径点上，因为 `XGraphicsPath` 没有变换接口。
+- 包内 JBIG2 图像先解码为 PNG 再交给 `XImage.FromStream`；图片、字体程序等非托管资源在
+  `PdfDocumentBuilder.Dispose` 中统一释放。
+- 限制：`CompositeObject`、文字裁剪、`CharDirection`/HScale 记录警告并跳过或忽略；
+  文字仅输出填充（描边记 `PDF_TEXT_STROKE_UNSUPPORTED`）；透明度不输出
+  （`PDF_ALPHA_UNSUPPORTED`）；颜色仅灰度/RGB，索引色与 CMYK 记 `PDF_COLOR_UNSUPPORTED`。
+
 ## 4. 修改 / 替换（能力对应，实现不同）
 
 | 上游实现 | 本项目实现 | 说明 |
@@ -197,8 +218,8 @@
 
 - **`ofdrw-converter`**：PDF→OFD、OFD→PDF/图片/HTML/SVG、字体解析与子集化。
   原“未纳入移植”的排除决策已于 2026-12-08 解除，按 `docs/ofdrw-net10-porting-plan.md` 的
-  P9 路线分阶段实施；截至 P9-E 已完成 Reader 通用图元遍历器、转换契约、OFD→SVG、
-  OFD→PNG/JPEG、纯文本/图片→OFD 与 JBIG2 解码，尚未移植 Java converter 的 PDF 方向。
+  P9 路线分阶段实施；截至 P9-F 已完成 Reader 通用图元遍历器、转换契约、OFD→SVG、
+  OFD→PNG/JPEG、OFD→PDF、纯文本/图片→OFD 与 JBIG2 解码，PDF→OFD 方向待 P9-G。
   参考项目 `whynpc9/ofdrw.net`（MIT）仅用于能力契约与失败语义参考，不复制源码。
 - **`ofdrw-graphics2d`**：converter 专用的 `Graphics2D` 支撑；仍不移植。
   参考项目的 `OfdGraphics` 是自有绘图 API，不是 AWT `Graphics2D` 兼容层。
@@ -225,7 +246,7 @@
 
 | 项 | 说明 |
 |---|---|
-| JBIG2 解码 | 不支持，`ImageUtils.ReadJb2` 抛 `NotSupportedException` |
+| JBIG2 解码 | 支持（`JBig2Decoder.NETStandard` 1.5.2），仅解码首页二值图；未接入的格式仍抛 `NotSupportedException` |
 | 旧版读取器 | `DLOFDReader`（已标注过时）不解析 STAMP 结构，签章注释返回空 |
 | 默认字体度量 | 未放置仿宋时回退系统宋体；Noto Serif SC 可作为替代 |
 | 仿宋 ASCII 字宽 | 等宽 0.5em，数字后紧跟字母时视觉偏挤；可用 Noto 或开启 `OpticalKerning` |
@@ -241,6 +262,9 @@
   请自行获取已授权副本。详见
   [Assets/FangSong/README.md](src/Ofd.Font/Assets/FangSong/README.md)。
 - 其他第三方组件见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+- OFD→PDF 导出时，PDF 内嵌的是**源 OFD 自带**的字体子集（或调用方指定的字体文件）；
+  源文档未嵌入字体且无法解析时回退内置 Noto Serif SC（OFL），并在诊断中记录
+  `PDF_FONT_SUBSTITUTED`。字体嵌入到输出文档属于文档嵌入，不改变字体本身的再分发许可。
 
 ## 8. 验证方式
 

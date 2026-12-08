@@ -17,6 +17,12 @@
 | SkiaSharp | 3.119.0 | MIT | 字体度量（`Ofd.Font`） | `THIRD-PARTY-LICENSES/SkiaSharp-LICENSE.txt` |
 | SkiaSharp.NativeAssets.Win32 | 3.119.0 | MIT（含 Skia 及其他原生依赖，见随包声明） | Windows 原生二进制 | `THIRD-PARTY-LICENSES/SkiaSharp-THIRD-PARTY-NOTICES.txt` |
 | JBig2Decoder.NETStandard | 1.5.2 | MIT（NuGet 元数据）；原始 JPedal 实现为 BSD-3-Clause | JBIG2 解码（`Ofd.Reader.Tools.ImageUtils.ReadJb2`） | `THIRD-PARTY-LICENSES/JBig2Decoder-LICENSE.txt` |
+| PDFsharp | 6.2.4 | MIT | OFD→PDF 矢量输出（`Ofd.Conversion.Pdf`） | `THIRD-PARTY-LICENSES/PDFsharp-LICENSE.txt` |
+| Microsoft.Extensions.Logging.Abstractions | 8.0.3 | MIT | PDFsharp 依赖 | 见 NuGet 包内声明 |
+| System.Security.Cryptography.Pkcs | 8.0.1 | MIT | PDFsharp 依赖 | 见 NuGet 包内声明 |
+
+> PDFsharp 6.2.4 为 Core build（无 Windows GDI 依赖，原生 `net10.0` 目标），
+> 项目地址 <https://github.com/empira/PDFsharp>。它只用于写出 PDF，不承担 OFD 解析。
 
 > JBig2Decoder.NETStandard 为独立 .NET 移植（作者 nicholsab，项目地址
 > <https://github.com/nicholsab/JBig2Decoder.NETStandard>），无其他依赖。
