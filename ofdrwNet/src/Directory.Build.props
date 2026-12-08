@@ -58,7 +58,7 @@
 
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Ofd.Conversion'">
     <PackageId>OfdNet.Conversion</PackageId>
-    <Description>OFD 转换基础设施：预算、取消、诊断与原子写出（P9 阶段）。</Description>
+    <Description>OFD 转换：契约/预算、OFD→SVG、文本/图片→OFD、OFD→PNG/JPEG。</Description>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'OfdNet'">

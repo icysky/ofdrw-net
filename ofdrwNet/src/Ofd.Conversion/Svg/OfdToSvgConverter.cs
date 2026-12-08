@@ -573,52 +573,17 @@ internal sealed class SvgPageBuilder
 
     private string? BuildPathData(CT_Path path)
     {
-        var data = path.GetAbbreviatedDataEle();
-        if (data == null) return null;
+        if (OfdPathGeometry.TryBuildSvg(path, out string data, out string? unsupportedOperator))
+            return data;
 
-        var builder = new StringBuilder();
-        foreach (var opt in data.GetRawOptVal())
+        if (unsupportedOperator != null)
         {
-            switch (opt.Opt)
-            {
-                case "S":
-                case "M":
-                    AppendCommand(builder, "M", opt.ExpectValues());
-                    break;
-                case "L":
-                    AppendCommand(builder, "L", opt.ExpectValues());
-                    break;
-                case "Q":
-                    AppendCommand(builder, "Q", opt.ExpectValues());
-                    break;
-                case "B":
-                    AppendCommand(builder, "C", opt.ExpectValues());
-                    break;
-                case "A":
-                    AppendCommand(builder, "A", opt.ExpectValues());
-                    break;
-                case "C":
-                    builder.Append("Z ");
-                    break;
-                default:
-                    Unsupported(
-                        ConversionDiagnosticCodes.SvgPathUnsupported,
-                        $"路径操作符 {opt.Opt} 暂不支持，已跳过该图元");
-                    return null;
-            }
+            Unsupported(
+                ConversionDiagnosticCodes.SvgPathUnsupported,
+                $"路径操作符 {unsupportedOperator} 暂不支持，已跳过该图元");
         }
 
-        return builder.Length == 0 ? null : builder.ToString().Trim();
-    }
-
-    private static void AppendCommand(StringBuilder builder, string command, double[] values)
-    {
-        builder.Append(command);
-        foreach (double value in values)
-        {
-            builder.Append(' ').Append(F(value));
-        }
-        builder.Append(' ');
+        return null;
     }
 
     private (string Family, CT_Font? Font) ResolveFont(CT_Text text)

@@ -53,6 +53,12 @@ public static class ConversionDiagnosticCodes
     public const string TextFontMissing = "TEXT_FONT_MISSING";
     public const string ImageEmpty = "IMAGE_EMPTY";
     public const string ImageDecodeFailed = "IMAGE_DECODE_FAILED";
+    public const string RasterPageTooLarge = "RASTER_PAGE_TOO_LARGE";
+    public const string RasterUnsupportedElement = "RASTER_UNSUPPORTED_ELEMENT";
+    public const string RasterUnsupportedClip = "RASTER_UNSUPPORTED_CLIP";
+    public const string RasterImageMissing = "RASTER_IMAGE_MISSING";
+    public const string RasterFontMissing = "RASTER_FONT_MISSING";
+    public const string RasterColorUnsupported = "RASTER_COLOR_UNSUPPORTED";
 }
 
 /// <summary>转换异常基类；<see cref="Code"/> 为稳定诊断码。</summary>
