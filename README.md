@@ -18,7 +18,7 @@
 - 已覆盖模块：`Core`、`Pkg`、`Reader`、`Layout`、`Font`、`Sign`、`Gm`、`Crypto`、`Archive`、`Tool`、`Conversion`
 - 转换能力：按 P9 分阶段推进，已完成 Reader 通用图元遍历器、转换契约、单页 OFD→SVG、纯文本/图片→OFD、OFD→PNG/JPEG、OFD→PDF、PDF→OFD 与 JBIG2 解码
 - 转换参考评估见 `docs/ofdrw-net10-porting-plan.md` 的 P8 小节，阶段路线见 P9
-- 测试状态：`588/588` 通过
+- 测试状态：`590/590` 通过
 
 ## 快速开始
 

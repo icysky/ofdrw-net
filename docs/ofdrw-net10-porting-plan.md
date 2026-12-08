@@ -171,7 +171,7 @@ P2-C 限制：Table 输出绝对定位虚拟页，需通过 `OFDDoc.AddVPage` �
 | P9-D | 纯文本 / 图片→OFD | 已完成（549/549） | 复用 `OFDDoc`；图片一图一页；JBIG2 解码支持 |
 | P9-E | OFD→PNG/JPEG | 已完成（554/554） | SkiaSharp 直接栅格化；不新增原生 PDF 依赖 |
 | P9-F | OFD→PDF | 已完成（565/565） | PDFsharp 6.2.4；文字/路径/图片/裁剪按矢量输出；字体优先内嵌 OFD 自带文件 |
-| P9-G | PDF→OFD | 已完成（588/588） | PdfPig 0.1.15 解析；文字/路径/图片按矢量写入 OFD；页面尺寸、旋转、裁剪与字体族映射保留 |
+| P9-G | PDF→OFD | 已完成（590/590） | PdfPig 0.1.15 解析；文字/路径/图片按矢量写入 OFD；页面尺寸、旋转、裁剪、旋转文字与字体族映射保留 |
 
 阶段约束：
 
@@ -189,7 +189,7 @@ P9-E 限制：SkiaSharp 直接栅格化；`CompositeObject`、文字裁剪、HSc
 
 P9-F 限制：使用 PDFsharp 6.2.4（MIT，原生 net10.0）直接写矢量页，不做栅格化；文字/路径/图片保持可缩放，页面尺寸按毫米换算为点（A4=595.28×841.89pt）。字体优先内嵌 OFD 自带字体文件（TTF/OTF 子集），无可用文件时依次尝试调用方 `FontFileResolver`、系统字体、内置 Noto Serif SC（OFL），并记录 `PDF_FONT_SUBSTITUTED`；TTC 字体集合不内嵌。`CompositeObject`、文字裁剪、`CharDirection`、HScale 会记录警告并跳过或忽略；文字仅输出填充，描边文字记 `PDF_TEXT_STROKE_UNSUPPORTED`；透明度（`Alpha`）不输出，记 `PDF_ALPHA_UNSUPPORTED`；颜色仅支持灰度/RGB，索引色与 CMYK 明确警告。`FailOnUnsupported=true` 时先中止再写出，不产生半成品文件。
 
-P9-G 限制：使用 PdfPig 0.1.15（Apache-2.0，纯托管）解析 PDF，矢量导入为 OFD 图元，不生成扫描图像层。文字按字母逐字写入 `TextCode` 坐标（保留精确字距），字体族按「去子集前缀/样式后缀 → 常见西文字体表 → 别名表 → 内置默认字体」映射，并记录 `PDF_IMPORT_FONT_SUBSTITUTED`；路径通过重放内容流算子（`m/l/c/v/y/re/h` + `f/f*/S/B/b` + `q/Q/cm` + 颜色/线型）生成，变换矩阵与 PdfPig 自身的路径包围盒一致；裁剪区（`W`/`W*`）转换为 OFD `Clips`，路径与图片都会带上当时的裁剪；图片按放置矩形换算为仿射 CTM，保留旋转。页面 `/Rotate` 会换算页面尺寸并给文字设置对应 `ReadDirection`。限制：不解析 Form XObject 内的路径、文字裁剪（`TextRenderingMode.*Clip`）未应用（记 `PDF_IMPORT_CLIP_UNSUPPORTED`）、文字/图片/路径的层叠顺序固定为路径→图片→文字、JPX/JPEG2000 等无法转 PNG 的图片记 `PDF_IMPORT_IMAGE_FAILED`、非灰度/RGB/CMYK 颜色记 `PDF_IMPORT_COLOR_UNSUPPORTED`、旋转文字按水平文字输出。加密 PDF 需通过 `PdfToOfdOptions.Password` 提供口令，否则以 `PDF_IMPORT_ENCRYPTED` 拒绝。
+P9-G 限制：使用 PdfPig 0.1.15（Apache-2.0，纯托管）解析 PDF，矢量导入为 OFD 图元，不生成扫描图像层。文字按字母逐字写入 `TextCode` 坐标（保留精确字距），阅读方向由**基线向量在 OFD 页面空间中的方向**推导（自动包含页面 `/Rotate`），支持 0/90/180/270 四种方向；字体族按「去子集前缀/样式后缀 → 常见西文字体表 → 别名表 → 内置默认字体」映射，并记录 `PDF_IMPORT_FONT_SUBSTITUTED`；路径通过重放内容流算子（`m/l/c/v/y/re/h` + `f/f*/S/B/b` + `q/Q/cm` + 颜色/线型）生成，变换矩阵与 PdfPig 自身的路径包围盒一致；裁剪区（`W`/`W*`）转换为 OFD `Clips`，路径与图片都会带上当时的裁剪；图片按放置矩形换算为仿射 CTM，保留旋转。限制：不解析 Form XObject 内的路径、文字裁剪（`TextRenderingMode.*Clip`）未应用（记 `PDF_IMPORT_CLIP_UNSUPPORTED`）、文字/图片/路径的层叠顺序固定为路径→图片→文字、JPX/JPEG2000 等无法转 PNG 的图片记 `PDF_IMPORT_IMAGE_FAILED`、非灰度/RGB/CMYK 颜色记 `PDF_IMPORT_COLOR_UNSUPPORTED`、斜向（非 90° 整数倍）文字按最近的轴向输出。加密 PDF 需通过 `PdfToOfdOptions.Password` 提供口令，否则以 `PDF_IMPORT_ENCRYPTED` 拒绝。
 
 ## 5. 残余风险登记
 

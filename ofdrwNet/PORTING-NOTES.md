@@ -201,8 +201,10 @@
   `PageObj`/`Content`/`CT_Layer` 写入 OFD，不经过排版引擎（PDF 已完成排版，不需要重排）。
 - 页面尺寸取 `MediaBox` 并换算为毫米；`/Rotate 90/180/270` 会交换页面宽高、把坐标映射到
   旋转后的页面空间，并给文字设置对应的 `ReadDirection`。
-- 文字：取 `Page.Letters`，按字体名/字号/颜色/基线把相邻字母合成一个 `TextObject`，
+- 文字：取 `Page.Letters`，按字体名/字号/颜色/书写方向把相邻字母合成一个 `TextObject`，
   每个字母写一个带精确 X/Y 的 `TextCode`（不依赖 DeltaX 语义，跨阅读器位置一致）；
+  阅读方向由基线向量映射到 OFD 页面空间后的方向推导（自动包含 `/Rotate`），
+  输出 `ReadDirection` 0/90/180/270；同一行判定在水平文字上看 y、垂直文字上看 x。
   不可见文字（`TextRenderingMode.Neither`）跳过。字体族按「去子集前缀 `ABCDEF+` →
   去 `-Bold`/`,Italic` 样式后缀 → 常见西文字体表 → `Ofd.Font.FontAliases` → 内置默认字体」
   解析，PDF 内嵌字体子集无法直接复用，仍记 `PDF_IMPORT_FONT_SUBSTITUTED`。
@@ -215,7 +217,7 @@
   `TryGetPng` 失败（JPX 等）记 `PDF_IMPORT_IMAGE_FAILED`。
 - 限制：不解析 Form XObject 内的路径；文字裁剪（`TextRenderingMode.*Clip`）未应用
   （记 `PDF_IMPORT_CLIP_UNSUPPORTED`）；文字/图片/路径的层叠顺序固定为路径→图片→文字；
-  旋转文字按水平文字输出（记 `PDF_IMPORT_TEXT_ORIENTATION_UNSUPPORTED`）；
+  斜向（非 90° 整数倍）文字按最近的轴向输出（记 `PDF_IMPORT_TEXT_ORIENTATION_UNSUPPORTED`）；
   加密 PDF 需提供 `Password`，否则以 `PDF_IMPORT_ENCRYPTED` 拒绝。
 
 ## 4. 修改 / 替换（能力对应，实现不同）
