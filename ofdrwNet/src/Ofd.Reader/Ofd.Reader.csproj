@@ -1,5 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="JBig2Decoder.NETStandard" Version="1.5.2" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Ofd.Core\Ofd.Core.csproj" />
     <ProjectReference Include="..\Ofd.Gm\Ofd.Gm.csproj" />
     <ProjectReference Include="..\Ofd.Pkg\Ofd.Pkg.csproj" />

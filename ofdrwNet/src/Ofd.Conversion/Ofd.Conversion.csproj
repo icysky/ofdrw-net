@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\Ofd.Layout\Ofd.Layout.csproj" />
     <ProjectReference Include="..\Ofd.Reader\Ofd.Reader.csproj" />
   </ItemGroup>
 </Project>

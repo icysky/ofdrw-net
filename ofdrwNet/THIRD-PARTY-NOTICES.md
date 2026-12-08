@@ -16,6 +16,12 @@
 | BouncyCastle.Cryptography | 2.7.0 | MIT | SM2/SM3、X.509、PKCS#10/#12、CMS/GB/T 35275 | `THIRD-PARTY-LICENSES/BouncyCastle-Cryptography-LICENSE.md` |
 | SkiaSharp | 3.119.0 | MIT | 字体度量（`Ofd.Font`） | `THIRD-PARTY-LICENSES/SkiaSharp-LICENSE.txt` |
 | SkiaSharp.NativeAssets.Win32 | 3.119.0 | MIT（含 Skia 及其他原生依赖，见随包声明） | Windows 原生二进制 | `THIRD-PARTY-LICENSES/SkiaSharp-THIRD-PARTY-NOTICES.txt` |
+| JBig2Decoder.NETStandard | 1.5.2 | MIT（NuGet 元数据）；原始 JPedal 实现为 BSD-3-Clause | JBIG2 解码（`Ofd.Reader.Tools.ImageUtils.ReadJb2`） | `THIRD-PARTY-LICENSES/JBig2Decoder-LICENSE.txt` |
+
+> JBig2Decoder.NETStandard 为独立 .NET 移植（作者 nicholsab，项目地址
+> <https://github.com/nicholsab/JBig2Decoder.NETStandard>），无其他依赖。
+> 其 NuGet 元数据声明 MIT，源码 LICENSE 同时保留原始 JPedal JBig2Decoder 的
+> BSD-3-Clause 条款；再分发时需同时保留该许可证全文与版权声明。
 
 > SkiaSharp 的 NuGet 包内含原生 Skia 及其第三方依赖，`SkiaSharp-THIRD-PARTY-NOTICES.txt`
 > 为官方随包声明（约 140 KB），发布二进制时必须一并保留。
@@ -64,6 +70,8 @@
 
 `tests/Ofd.Tests/TestData/` 下的 `real-*.ofd`、`java-*.ofd` 等样本来自 ofdrw
 测试资源（Apache License 2.0），仅用于兼容性与结构对拍测试。
+`jbig2-example.jb2` 来自 JBig2Decoder.NETStandard 测试资源（MIT/BSD-3-Clause），
+仅用于 JBIG2 解码回归测试。
 样本中可能嵌入第三方字体或印章图片，对外再分发前请自行确认其权利状态。
 
 ## 商标

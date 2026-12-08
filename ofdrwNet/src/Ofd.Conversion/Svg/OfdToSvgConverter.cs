@@ -10,6 +10,8 @@ using Ofd.Core.PageDescription.DrawParam;
 using Ofd.Core.Text.Font;
 using Ofd.Core.Text.Text;
 using Ofd.Reader;
+using Ofd.Reader.Tools;
+using SkiaSharp;
 
 namespace Ofd.Conversion.Svg;
 
@@ -407,14 +409,25 @@ internal sealed class SvgPageBuilder
             string mime = ImageMime(bytes);
             if (mime == "application/octet-stream")
             {
-                Unsupported(
-                    ConversionDiagnosticCodes.SvgImageMissing,
-                    $"图像资源 {id} 格式无法识别（可能是 JBIG2/TIFF），已跳过");
-                return null;
+                if (IsJbig2(bytes))
+                {
+                    uri = DecodeJbig2DataUri(bytes, id);
+                    if (uri == null) return null;
+                    _imageUris[id] = uri;
+                }
+                else
+                {
+                    Unsupported(
+                        ConversionDiagnosticCodes.SvgImageMissing,
+                        $"图像资源 {id} 格式无法识别（可能是 TIFF/JPEG2000），已跳过");
+                    return null;
+                }
             }
-
-            uri = "data:" + mime + ";base64," + Convert.ToBase64String(bytes);
-            _imageUris[id] = uri;
+            else
+            {
+                uri = "data:" + mime + ";base64," + Convert.ToBase64String(bytes);
+                _imageUris[id] = uri;
+            }
         }
 
         var boundary = image.GetBoundary();
@@ -804,6 +817,39 @@ internal sealed class SvgPageBuilder
 
     private static XElement Wrap(XElement child, string attribute, string value) =>
         new(Svg + "g", new XAttribute(attribute, value), child);
+
+    private string? DecodeJbig2DataUri(byte[] bytes, string id)
+    {
+        try
+        {
+            using var stream = new MemoryStream(bytes);
+            using var bitmap = ImageUtils.ReadJb2(stream);
+            using var image = SKImage.FromBitmap(bitmap);
+            using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+
+            if (png == null)
+            {
+                Unsupported(ConversionDiagnosticCodes.SvgImageMissing, $"图像资源 {id} 的 JBIG2 转 PNG 失败");
+                return null;
+            }
+
+            return "data:image/png;base64," + Convert.ToBase64String(png.ToArray());
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or NotSupportedException)
+        {
+            Unsupported(
+                ConversionDiagnosticCodes.SvgImageMissing,
+                $"图像资源 {id} 的 JBIG2 解码失败：{ex.Message}");
+            return null;
+        }
+    }
+
+    private static bool IsJbig2(byte[] data) =>
+        data.Length >= 4
+        && data[0] == 0x97
+        && data[1] == (byte)'J'
+        && data[2] == (byte)'B'
+        && data[3] == (byte)'2';
 
     private static string ImageMime(byte[] data)
     {

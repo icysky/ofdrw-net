@@ -48,6 +48,11 @@ public static class ConversionDiagnosticCodes
     public const string SvgColorUnsupported = "SVG_COLOR_UNSUPPORTED";
     public const string SvgHScaleUnsupported = "SVG_HSCALE_UNSUPPORTED";
     public const string SvgTextDirectionUnsupported = "SVG_TEXT_DIRECTION_UNSUPPORTED";
+    public const string TextEmpty = "TEXT_EMPTY";
+    public const string TextInvalidEncoding = "TEXT_INVALID_ENCODING";
+    public const string TextFontMissing = "TEXT_FONT_MISSING";
+    public const string ImageEmpty = "IMAGE_EMPTY";
+    public const string ImageDecodeFailed = "IMAGE_DECODE_FAILED";
 }
 
 /// <summary>转换异常基类；<see cref="Code"/> 为稳定诊断码。</summary>

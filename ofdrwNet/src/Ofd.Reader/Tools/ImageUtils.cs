@@ -1,3 +1,4 @@
+using JBig2Decoder.NETStandard;
 using SkiaSharp;
 
 namespace Ofd.Reader.Tools;
@@ -5,8 +6,7 @@ namespace Ofd.Reader.Tools;
 /// <summary>
 /// 图片处理工具（Java ImageUtils）：编解码、蒙版抠图、白底清除。
 /// <para>
-/// 适配说明：Java 使用 AWT BufferedImage + pdfbox JBIG2 解码；C# 侧统一用 SkiaSharp。
-/// SkiaSharp 不支持 JBIG2 解码，<see cref="ReadJb2"/> 会抛出 <see cref="NotSupportedException"/>。
+/// JBIG2 解码使用 JBig2Decoder.NETStandard 1.5.2（MIT/BSD-3-Clause，见 THIRD-PARTY-NOTICES）。
 /// </para>
 /// </summary>
 public static class ImageUtils
@@ -20,12 +20,50 @@ public static class ImageUtils
     }
 
     /// <summary>
-    /// 读取 JBIG2 图片。
-    /// <para>SkiaSharp 不内置 JBIG2 解码能力，此方法仅保留接口兼容。</para>
+    /// 读取 JBIG2 图片（支持标准文件头与 PDF 内嵌裸流，仅解码第一页、二值图）。
     /// </summary>
-    /// <exception cref="NotSupportedException">当前运行时无 JBIG2 解码器</exception>
-    public static SKBitmap ReadJb2(Stream input) =>
-        throw new NotSupportedException("SkiaSharp 不支持 JBIG2 解码，请使用专用 JBIG2 解码库");
+    /// <exception cref="InvalidDataException">数据为空、页面段缺失或解码失败</exception>
+    public static SKBitmap ReadJb2(Stream input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        using var buffer = new MemoryStream();
+        input.CopyTo(buffer);
+        byte[] data = buffer.ToArray();
+
+        if (data.Length == 0) throw new InvalidDataException("JBIG2 数据为空");
+
+        byte[] rgb;
+        int width;
+        int height;
+        try
+        {
+            var decoder = new JBIG2StreamDecoder();
+            rgb = decoder.DecodeJBIG2(data, out width, out height);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidDataException("JBIG2 解码失败：" + ex.Message, ex);
+        }
+
+        if (width <= 0 || height <= 0 || rgb.Length < width * height * 3)
+            throw new InvalidDataException($"JBIG2 解码结果无效：{width}×{height}，像素字节 {rgb.Length}");
+
+        var info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Opaque);
+        byte[] rgba = new byte[width * height * 4];
+
+        for (int source = 0, target = 0; target < rgba.Length; source += 3, target += 4)
+        {
+            rgba[target] = rgb[source];
+            rgba[target + 1] = rgb[source + 1];
+            rgba[target + 2] = rgb[source + 2];
+            rgba[target + 3] = 255;
+        }
+
+        using var image = SKImage.FromPixelCopy(info, rgba)
+                          ?? throw new InvalidDataException("JBIG2 解码结果无法转换为位图");
+        return SKBitmap.FromImage(image);
+    }
 
     /// <summary>
     /// 蒙版抠图：蒙版中接近白色的像素（RGB 均值 &gt; 244）在原图中被抠成透明。

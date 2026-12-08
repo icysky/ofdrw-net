@@ -203,6 +203,26 @@ public class SvgConversionTests : IDisposable
         Assert.Equal(ConversionDiagnosticCodes.SvgUnsupportedElement, exception.Code);
     }
 
+    [Fact]
+    public void Jbig2_image_is_decoded_and_embedded_as_png()
+    {
+        string jbig2 = Path.Combine(AppContext.BaseDirectory, "TestData", "jbig2-example.jb2");
+        Assert.True(File.Exists(jbig2), $"缺少测试样本：{jbig2}");
+
+        string input = _workspace.PathOf("svg-jbig2.ofd");
+        using (var doc = new OFDDoc(input))
+        {
+            doc.Add(new Img(20, 20, jbig2));
+        }
+
+        using var reader = new OFDReader(input);
+        var result = _converter.RenderPage(reader, 1);
+
+        var image = Assert.Single(XDocument.Parse(result.Svg).Descendants(Svg + "image"));
+        Assert.StartsWith("data:image/png;base64,", (string?)image.Attribute("href"));
+        Assert.False(result.HasUnsupported);
+    }
+
     private sealed class CurveDrawer : IDrawer
     {
         public void Draw(DrawContext ctx)
