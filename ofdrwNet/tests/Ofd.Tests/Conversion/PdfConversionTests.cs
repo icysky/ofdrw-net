@@ -35,7 +35,7 @@ public class PdfConversionTests : IDisposable
         Assert.True(result.OutputBytes > 0);
         Assert.Equal("%PDF-", Encoding.ASCII.GetString(File.ReadAllBytes(output), 0, 5));
 
-        using var document = PdfReader.Open(output, PdfDocumentOpenMode.ReadOnly);
+        using var document = PdfReader.Open(output, PdfDocumentOpenMode.Import);
         Assert.Equal(3, document.PageCount);
         Assert.Equal("转换测试", document.Info.Title);
         Assert.InRange(document.Pages[0].Width.Point, 594d, 596d);
@@ -52,7 +52,7 @@ public class PdfConversionTests : IDisposable
 
         Assert.True(result.IsSuccess);
 
-        using var document = PdfReader.Open(output, PdfDocumentOpenMode.ReadOnly);
+        using var document = PdfReader.Open(output, PdfDocumentOpenMode.Import);
         Assert.Equal(1, document.PageCount);
     }
 
@@ -77,7 +77,7 @@ public class PdfConversionTests : IDisposable
         string content = Encoding.Latin1.GetString(File.ReadAllBytes(output));
         Assert.True(CountToken(content, "Tj") >= glyphs, "文本绘制指令数应不少于字形数");
 
-        using var document = PdfReader.Open(output, PdfDocumentOpenMode.ReadOnly);
+        using var document = PdfReader.Open(output, PdfDocumentOpenMode.Import);
         var fonts = document.Pages[0].Resources.Elements.GetDictionary("/Font");
         Assert.NotNull(fonts);
         Assert.NotEmpty(fonts.Elements.Keys);
@@ -120,7 +120,7 @@ public class PdfConversionTests : IDisposable
         string content = Encoding.Latin1.GetString(File.ReadAllBytes(output));
         Assert.Contains(" Do", content);
 
-        using var document = PdfReader.Open(output, PdfDocumentOpenMode.ReadOnly);
+        using var document = PdfReader.Open(output, PdfDocumentOpenMode.Import);
         var xObjects = document.Pages[0].Resources.Elements.GetDictionary("/XObject");
         Assert.NotNull(xObjects);
         Assert.NotEmpty(xObjects.Elements.Keys);

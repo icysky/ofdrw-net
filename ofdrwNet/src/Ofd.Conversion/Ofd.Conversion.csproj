@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <PackageReference Include="PdfPig" Version="0.1.15" />
     <PackageReference Include="SkiaSharp" Version="3.119.0" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Ofd.Layout\Ofd.Layout.csproj" />
     <ProjectReference Include="..\Ofd.Reader\Ofd.Reader.csproj" />
+    <ProjectReference Include="..\Ofd.Tool\Ofd.Tool.csproj" />
   </ItemGroup>
 </Project>

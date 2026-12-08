@@ -1,0 +1,774 @@
+using System.Globalization;
+using Ofd.Core.BasicStructure.Doc;
+using Ofd.Core.BasicStructure.PageObj;
+using Ofd.Core.BasicStructure.PageObj.Layer;
+using Ofd.Core.BasicStructure.PageObj.Layer.Block;
+using Ofd.Core.BasicStructure.PageTree;
+using Ofd.Core.BasicType;
+using Ofd.Core.Graph.PathObj;
+using Ofd.Core.PageDescription.Clips;
+using Ofd.Core.PageDescription.Color.Color;
+using Ofd.Core.PageDescription.DrawParam;
+using Ofd.Core.Text;
+using Ofd.Core.Text.Text;
+using Ofd.Tool.Merge;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Exceptions;
+using UglyToad.PdfPig.Graphics.Colors;
+using UglyToad.PdfPig.Graphics.Core;
+using UglyToad.PdfPig.Graphics.Operations;
+using UglyToad.PdfPig.Graphics.Operations.General;
+using UglyToad.PdfPig.Graphics.Operations.PathConstruction;
+using UglyToad.PdfPig.Graphics.Operations.PathPainting;
+using UglyToad.PdfPig.Graphics.Operations.SpecialGraphicsState;
+using UglyToad.PdfPig.Graphics.Operations.ClippingPaths;
+using FontType = Ofd.Font.Font;
+using LayerType = Ofd.Core.BasicStructure.PageObj.Layer.Type;
+using OfdPage = Ofd.Core.BasicStructure.PageTree.Page;
+using PdfPage = UglyToad.PdfPig.Content.Page;
+
+namespace Ofd.Conversion.Pdf;
+
+/// <summary>
+/// PDF → OFD：把 PDF 页面按矢量导入为 OFD 页面（文字、路径、图片各自成为独立图元），
+/// 不经过位图。无法可靠表达的内容记录诊断并跳过。
+/// </summary>
+public sealed class PdfToOfdConverter
+{
+    /// <summary>把整份 PDF 转换为一个 OFD 文件。</summary>
+    public ConversionResult Convert(
+        string inputPath,
+        string outputPath,
+        ConversionOptions? options = null,
+        PdfToOfdOptions? pdfOptions = null,
+        CancellationToken cancellationToken = default)
+    {
+        var conversionOptions = options ?? new ConversionOptions();
+        using var context = new ConversionContext(conversionOptions, cancellationToken);
+
+        context.ValidateInputFile(inputPath);
+        string fullOutputPath = context.ValidateOutputPath(outputPath, inputPath);
+
+        var importOptions = pdfOptions ?? new PdfToOfdOptions();
+        var diagnostics = new List<ConversionDiagnostic>();
+
+        string tempPath = Path.Combine(context.EnsureWorkDirectory(), "converted.ofd");
+        bool hasUnsupported;
+
+        try
+        {
+            using var document = Open(inputPath, importOptions);
+
+            context.EnsurePageCount(document.NumberOfPages);
+
+            using var importer = new PdfOfdImporter(
+                tempPath,
+                importOptions,
+                context.EnsureWorkDirectory(),
+                diagnostics,
+                cancellationToken);
+
+            for (int i = 1; i <= document.NumberOfPages; i++)
+            {
+                context.ThrowIfCancellationRequested();
+                importer.ImportPage(document.GetPage(i), i);
+            }
+
+            hasUnsupported = importer.HasUnsupported;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (ConversionException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new ConversionException(
+                ConversionDiagnosticCodes.PdfImportFailed,
+                "PDF 导入失败：" + ex.Message,
+                ex);
+        }
+
+        foreach (var diagnostic in diagnostics)
+        {
+            if (diagnostic.Severity == ConversionDiagnosticSeverity.Error)
+                context.AddError(diagnostic.Code, diagnostic.Message);
+            else
+                context.AddWarning(diagnostic.Code, diagnostic.Message);
+        }
+
+        if (importOptions.FailOnUnsupported && hasUnsupported)
+            throw new ConversionRejectedException(
+                ConversionDiagnosticCodes.PdfImportUnsupportedElement,
+                "存在无法可靠表达的图元，已按配置中止转换");
+
+        return ConversionOutput.WriteFile(context, tempPath, fullOutputPath);
+    }
+
+    private static PdfDocument Open(string inputPath, PdfToOfdOptions options)
+    {
+        var parsingOptions = new ParsingOptions { UseLenientParsing = true };
+        if (!string.IsNullOrEmpty(options.Password)) parsingOptions.Password = options.Password;
+
+        try
+        {
+            return PdfDocument.Open(inputPath, parsingOptions);
+        }
+        catch (PdfDocumentEncryptedException ex)
+        {
+            throw new ConversionRejectedException(
+                ConversionDiagnosticCodes.PdfImportEncrypted,
+                "PDF 已加密，请通过 PdfToOfdOptions.Password 提供口令",
+                ex);
+        }
+        catch (Exception ex) when (ex is IOException or PdfDocumentFormatException or InvalidOperationException)
+        {
+            throw new ConversionRejectedException(
+                ConversionDiagnosticCodes.PdfImportFailed,
+                "PDF 解析失败：" + ex.Message,
+                ex);
+        }
+    }
+}
+
+/// <summary>逐页把 PDF 内容写入 OFD 文档。</summary>
+internal sealed class PdfOfdImporter : IDisposable
+{
+    private const double MillimetersPerPoint = 25.4d / 72d;
+
+    private readonly BareOFDDoc _doc;
+    private readonly PdfToOfdOptions _options;
+    private readonly string _workDirectory;
+    private readonly List<ConversionDiagnostic> _diagnostics;
+    private readonly CancellationToken _cancellationToken;
+    private readonly HashSet<string> _warned = new(StringComparer.Ordinal);
+    private readonly FontType _font = FontType.GetDefault();
+
+    private ST_RefID? _fontId;
+    private int _imageIndex;
+
+    public PdfOfdImporter(
+        string outputPath,
+        PdfToOfdOptions options,
+        string workDirectory,
+        List<ConversionDiagnostic> diagnostics,
+        CancellationToken cancellationToken)
+    {
+        _doc = new BareOFDDoc(outputPath);
+        _options = options;
+        _workDirectory = workDirectory;
+        _diagnostics = diagnostics;
+        _cancellationToken = cancellationToken;
+    }
+
+    public bool HasUnsupported { get; private set; }
+
+    public void ImportPage(PdfPage page, int pageNumber)
+    {
+        var media = page.MediaBox.Bounds;
+        if (media.Width <= 0d || media.Height <= 0d)
+        {
+            Unsupported(ConversionDiagnosticCodes.PdfImportUnsupportedElement, $"第 {pageNumber} 页尺寸无效，已跳过");
+            return;
+        }
+
+        var mapper = new PageMapper(media, page.Rotation.Value);
+
+        var area = new CT_PageArea()
+            .SetPhysicalBox(0, 0, mapper.Width, mapper.Height)
+            .SetApplicationBox(0, 0, mapper.Width, mapper.Height);
+
+        var pageObj = new PageObj();
+        pageObj.SetArea(area);
+
+        var content = new Content();
+        var layer = new CT_Layer();
+        layer.SetType(LayerType.Body);
+        layer.SetObjID(_doc.MaxUnitID.IncrementAndGet());
+        content.AddLayer(layer);
+        pageObj.SetContent(content);
+
+        var pagesDir = _doc.DocDir.ObtainPages();
+        var pageDir = pagesDir.NewPageDir();
+        _doc.Document.GetPages()!.AddPage(new OfdPage(
+            _doc.MaxUnitID.IncrementAndGet(),
+            $"Pages/Page_{pageDir.GetIndex()}/Content.xml"));
+        pageDir.SetContent(pageObj);
+
+        if (pageNumber == 1) _doc.CData.SetPageArea(area);
+
+        if (_options.IncludePaths) ImportPaths(page, mapper, layer, pageNumber);
+        if (_options.IncludeImages) ImportImages(page, mapper, layer, pageNumber);
+        if (_options.IncludeText) ImportText(page, mapper, layer, pageNumber);
+    }
+
+    /// <summary>重放内容流中的路径算子（含 CTM 栈、颜色、线型与裁剪区）。</summary>
+    private void ImportPaths(PdfPage page, PageMapper mapper, CT_PageBlock layer, int pageNumber)
+    {
+        var state = new PathState();
+        var stack = new Stack<PathState>();
+        var data = new AbbreviatedData();
+        bool hasSubpath = false;
+        double currentX = 0d;
+        double currentY = 0d;
+
+        foreach (var operation in page.Operations)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+
+            switch (operation)
+            {
+                case Push:
+                    stack.Push(state.Clone());
+                    break;
+
+                case Pop:
+                    if (stack.Count > 0) state = stack.Pop();
+                    break;
+
+                case ModifyCurrentTransformationMatrix cm when cm.Value.Length == 6:
+                    // PDF 语义：CTM_new = cm × CTM_old（行向量约定下先应用 cm 再应用原矩阵）。
+                    state.Ctm = new Matrix(cm.Value[0], cm.Value[1], cm.Value[2], cm.Value[3], cm.Value[4], cm.Value[5])
+                        .Multiply(state.Ctm);
+                    break;
+
+                case BeginNewSubpath move:
+                {
+                    var (x, y) = Map(state, mapper, move.X, move.Y);
+                    data.M(x, y);
+                    hasSubpath = true;
+                    currentX = move.X;
+                    currentY = move.Y;
+                    break;
+                }
+
+                case AppendStraightLineSegment line:
+                {
+                    var (x, y) = Map(state, mapper, line.X, line.Y);
+                    data.L(x, y);
+                    hasSubpath = true;
+                    currentX = line.X;
+                    currentY = line.Y;
+                    break;
+                }
+
+                case AppendDualControlPointBezierCurve curve:
+                {
+                    var (c1X, c1Y) = Map(state, mapper, curve.X1, curve.Y1);
+                    var (c2X, c2Y) = Map(state, mapper, curve.X2, curve.Y2);
+                    var (x, y) = Map(state, mapper, curve.X3, curve.Y3);
+                    data.B(c1X, c1Y, c2X, c2Y, x, y);
+                    hasSubpath = true;
+                    currentX = curve.X3;
+                    currentY = curve.Y3;
+                    break;
+                }
+
+                case AppendEndControlPointBezierCurve curve:
+                {
+                    var (startX, startY) = Map(state, mapper, currentX, currentY);
+                    var (c2X, c2Y) = Map(state, mapper, curve.X1, curve.Y1);
+                    var (x, y) = Map(state, mapper, curve.X3, curve.Y3);
+                    data.B(startX, startY, c2X, c2Y, x, y);
+                    hasSubpath = true;
+                    currentX = curve.X3;
+                    currentY = curve.Y3;
+                    break;
+                }
+
+                case AppendStartControlPointBezierCurve curve:
+                {
+                    var (c1X, c1Y) = Map(state, mapper, curve.X2, curve.Y2);
+                    var (x, y) = Map(state, mapper, curve.X3, curve.Y3);
+                    data.B(c1X, c1Y, x, y, x, y);
+                    hasSubpath = true;
+                    currentX = curve.X3;
+                    currentY = curve.Y3;
+                    break;
+                }
+
+                case AppendRectangle rectangle:
+                {
+                    var (x0, y0) = Map(state, mapper, rectangle.LowerLeftX, rectangle.LowerLeftY);
+                    var (x1, y1) = Map(state, mapper, rectangle.LowerLeftX + rectangle.Width, rectangle.LowerLeftY);
+                    var (x2, y2) = Map(state, mapper, rectangle.LowerLeftX + rectangle.Width, rectangle.LowerLeftY + rectangle.Height);
+                    var (x3, y3) = Map(state, mapper, rectangle.LowerLeftX, rectangle.LowerLeftY + rectangle.Height);
+                    data.M(x0, y0).L(x1, y1).L(x2, y2).L(x3, y3).C();
+                    hasSubpath = true;
+                    currentX = rectangle.LowerLeftX;
+                    currentY = rectangle.LowerLeftY;
+                    break;
+                }
+
+                case CloseSubpath:
+                    data.C();
+                    break;
+
+                case FillPathNonZeroWinding or FillPathNonZeroWindingCompatibility:
+                    EmitPath(layer, data, hasSubpath, fill: true, stroke: false, evenOdd: false, state, mapper);
+                    data = new AbbreviatedData();
+                    hasSubpath = false;
+                    break;
+
+                case FillPathEvenOddRule:
+                    EmitPath(layer, data, hasSubpath, fill: true, stroke: false, evenOdd: true, state, mapper);
+                    data = new AbbreviatedData();
+                    hasSubpath = false;
+                    break;
+
+                case FillPathNonZeroWindingAndStroke:
+                    EmitPath(layer, data, hasSubpath, fill: true, stroke: true, evenOdd: false, state, mapper);
+                    data = new AbbreviatedData();
+                    hasSubpath = false;
+                    break;
+
+                case FillPathEvenOddRuleAndStroke:
+                    EmitPath(layer, data, hasSubpath, fill: true, stroke: true, evenOdd: true, state, mapper);
+                    data = new AbbreviatedData();
+                    hasSubpath = false;
+                    break;
+
+                case CloseFillPathNonZeroWindingAndStroke:
+                    data.C();
+                    EmitPath(layer, data, hasSubpath, fill: true, stroke: true, evenOdd: false, state, mapper);
+                    data = new AbbreviatedData();
+                    hasSubpath = false;
+                    break;
+
+                case CloseFillPathEvenOddRuleAndStroke:
+                    data.C();
+                    EmitPath(layer, data, hasSubpath, fill: true, stroke: true, evenOdd: true, state, mapper);
+                    data = new AbbreviatedData();
+                    hasSubpath = false;
+                    break;
+
+                case StrokePath:
+                    EmitPath(layer, data, hasSubpath, fill: false, stroke: true, evenOdd: false, state, mapper);
+                    data = new AbbreviatedData();
+                    hasSubpath = false;
+                    break;
+
+                case CloseAndStrokePath:
+                    data.C();
+                    EmitPath(layer, data, hasSubpath, fill: false, stroke: true, evenOdd: false, state, mapper);
+                    data = new AbbreviatedData();
+                    hasSubpath = false;
+                    break;
+
+                case EndPath:
+                    data = new AbbreviatedData();
+                    hasSubpath = false;
+                    break;
+
+                case SetLineWidth width:
+                    state.LineWidth = width.Width;
+                    break;
+
+                case SetLineCap cap:
+                    state.Cap = cap.Cap;
+                    break;
+
+                case SetLineJoin join:
+                    state.Join = join.Join;
+                    break;
+
+                case SetMiterLimit miter:
+                    state.MiterLimit = miter.Limit;
+                    break;
+
+                case SetLineDashPattern dash:
+                    state.Dash = dash.Pattern;
+                    break;
+
+                case SetNonStrokeColorDeviceGray gray:
+                    state.FillColor = ToRgb(gray.Gray);
+                    break;
+
+                case SetNonStrokeColorDeviceRgb rgb:
+                    state.FillColor = ToRgb(rgb.R, rgb.G, rgb.B);
+                    break;
+
+                case SetNonStrokeColorDeviceCmyk cmyk:
+                    state.FillColor = ToRgb(cmyk.C, cmyk.M, cmyk.Y, cmyk.K);
+                    break;
+
+                case SetStrokeColorDeviceGray gray:
+                    state.StrokeColor = ToRgb(gray.Gray);
+                    break;
+
+                case SetStrokeColorDeviceRgb rgb:
+                    state.StrokeColor = ToRgb(rgb.R, rgb.G, rgb.B);
+                    break;
+
+                case SetStrokeColorDeviceCmyk cmyk:
+                    state.StrokeColor = ToRgb(cmyk.C, cmyk.M, cmyk.Y, cmyk.K);
+                    break;
+
+                case SetNonStrokeColor or SetNonStrokeColorAdvanced or SetStrokeColor or SetStrokeColorAdvanced:
+                    Warn(
+                        ConversionDiagnosticCodes.PdfImportColorUnsupported,
+                        $"第 {pageNumber} 页使用非灰度/RGB/CMYK 颜色空间，已按默认颜色输出");
+                    break;
+
+                case ModifyClippingByNonZeroWindingIntersect or ModifyClippingByEvenOddIntersect:
+                    Warn(
+                        ConversionDiagnosticCodes.PdfImportClipUnsupported,
+                        $"第 {pageNumber} 页存在裁剪区，当前按未裁剪输出");
+                    break;
+
+                case InvokeNamedXObject:
+                    break;
+
+                default:
+                    break;
+            }
+        }
+    }
+
+    private void EmitPath(
+        CT_PageBlock layer,
+        AbbreviatedData data,
+        bool hasSubpath,
+        bool fill,
+        bool stroke,
+        bool evenOdd,
+        PathState state,
+        PageMapper mapper)
+    {
+        if (!hasSubpath || (!fill && !stroke)) return;
+
+        var path = new PathObject(new ST_ID(_doc.MaxUnitID.IncrementAndGet()));
+        path.SetAbbreviatedData(data.Clone());
+        path.SetBoundary(0, 0, mapper.Width, mapper.Height);
+        path.SetRule(evenOdd ? Rule.Even_Odd : Rule.NonZero);
+
+        if (fill)
+        {
+            path.SetFill(true);
+            path.SetFillColor(CT_Color.Rgb(ToChannels(state.FillColor)));
+        }
+
+        if (stroke)
+        {
+            path.SetStroke(true);
+            path.SetStrokeColor(CT_Color.Rgb(ToChannels(state.StrokeColor)));
+            path.SetLineWidth(state.LineWidth * MillimetersPerPoint);
+            path.SetCap(ToCap(state.Cap));
+            path.SetJoin(ToJoin(state.Join));
+            if (state.MiterLimit > 0d) path.SetMiterLimit(state.MiterLimit);
+
+            var dash = state.Dash?.Array;
+            if (dash is { Count: > 0 })
+            {
+                double[] pattern = dash.Select(v => v * MillimetersPerPoint).ToArray();
+                if (pattern.All(v => v >= 0d))
+                {
+                    path.SetDashPattern(new ST_Array(pattern));
+                    double phase = state.Dash!.Value.Phase;
+                    if (phase != 0d) path.SetDashOffset(phase * MillimetersPerPoint);
+                }
+            }
+        }
+
+        layer.AddPageBlock(path);
+    }
+
+    /// <summary>导入图片：按 PDF 中的放置矩形计算仿射矩阵，保留旋转。</summary>
+    private void ImportImages(PdfPage page, PageMapper mapper, CT_PageBlock layer, int pageNumber)
+    {
+        foreach (var image in page.GetImages())
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+
+            var bounds = image.BoundingBox;
+            if (bounds.Width <= 0d || bounds.Height <= 0d) continue;
+
+            if (!image.TryGetPng(out byte[]? png) || png == null)
+            {
+                Unsupported(
+                    ConversionDiagnosticCodes.PdfImportImageFailed,
+                    $"第 {pageNumber} 页存在无法解码的图片（JPX/JPEG2000 等），已跳过");
+                continue;
+            }
+
+            string path = Path.Combine(_workDirectory, $"pdf-image-{_imageIndex++}.png");
+            File.WriteAllBytes(path, png);
+
+            ST_ID? resourceId = _doc.Prm.AddImage(path);
+            if (resourceId == null)
+            {
+                Unsupported(ConversionDiagnosticCodes.PdfImportImageFailed, $"第 {pageNumber} 页图片加入资源失败，已跳过");
+                continue;
+            }
+
+            var p0 = mapper.Map(bounds.Left, bounds.Bottom);
+            var p1 = mapper.Map(bounds.Right, bounds.Bottom);
+            var p3 = mapper.Map(bounds.Left, bounds.Top);
+
+            var img = new ImageObject(_doc.MaxUnitID.IncrementAndGet());
+            img.SetResourceID(new ST_RefID(resourceId));
+            img.SetBoundary(0, 0, 1, 1);
+            img.SetCTM(new ST_Array(
+                p1.X - p0.X,
+                p1.Y - p0.Y,
+                p3.X - p0.X,
+                p3.Y - p0.Y,
+                p0.X,
+                p0.Y));
+            layer.AddPageBlock(img);
+        }
+    }
+
+    /// <summary>导入文字：按字体/字号/颜色/基线把相邻字母合成一个 TextObject，逐字给出精确坐标。</summary>
+    private void ImportText(PdfPage page, PageMapper mapper, CT_PageBlock layer, int pageNumber)
+    {
+        var run = new List<Letter>();
+
+        foreach (var letter in page.Letters)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+
+            if (string.IsNullOrEmpty(letter.Value)) continue;
+            if (letter.RenderingMode is TextRenderingMode.Neither or TextRenderingMode.NeitherClip) continue;
+
+            if (letter.RenderingMode is TextRenderingMode.Stroke or TextRenderingMode.StrokeClip)
+            {
+                Warn(
+                    ConversionDiagnosticCodes.PdfImportUnsupportedElement,
+                    $"第 {pageNumber} 页存在描边文字，已按填充输出");
+                HasUnsupported = true;
+            }
+
+            if (letter.TextOrientation != TextOrientation.Horizontal)
+            {
+                Warn(
+                    ConversionDiagnosticCodes.PdfImportTextOrientationUnsupported,
+                    $"第 {pageNumber} 页存在旋转文字，暂按水平文字输出");
+                HasUnsupported = true;
+            }
+
+            if (run.Count > 0 && !SameRun(run[0], letter))
+            {
+                FlushRun(run, mapper, layer, pageNumber);
+                run.Clear();
+            }
+
+            run.Add(letter);
+        }
+
+        if (run.Count > 0) FlushRun(run, mapper, layer, pageNumber);
+    }
+
+    private static bool SameRun(Letter first, Letter current) =>
+        string.Equals(first.FontName, current.FontName, StringComparison.Ordinal)
+        && Math.Abs(first.PointSize - current.PointSize) < 0.01d
+        && Math.Abs(first.StartBaseLine.Y - current.StartBaseLine.Y) < 0.5d
+        && string.Equals(ColorKey(first), ColorKey(current), StringComparison.Ordinal);
+
+    private void FlushRun(List<Letter> run, PageMapper mapper, CT_PageBlock layer, int pageNumber)
+    {
+        if (run.Count == 0) return;
+
+        var text = new TextObject(new ST_ID(_doc.MaxUnitID.IncrementAndGet()));
+        text.SetBoundary(0, 0, mapper.Width, mapper.Height);
+        text.SetFont(GetFontId());
+        text.SetSize(run[0].PointSize * MillimetersPerPoint);
+        text.SetFill(true);
+        text.SetFillColor(CT_Color.Rgb(ToChannels(ToRgb(GetFillColor(run[0])))));
+
+        if (mapper.Rotation != 0)
+            text.SetReadDirection(DirectionExtensions.GetInstance(mapper.Rotation.ToString(CultureInfo.InvariantCulture)));
+
+        foreach (var letter in run)
+        {
+            var (x, y) = mapper.Map(letter.StartBaseLine.X, letter.StartBaseLine.Y);
+            text.AddTextCode(new TextCode().SetContent(letter.Value).SetX(x).SetY(y));
+        }
+
+        layer.AddPageBlock(text);
+
+        var fontName = run[0].FontName;
+        if (!string.IsNullOrEmpty(fontName))
+        {
+            Warn(
+                ConversionDiagnosticCodes.PdfImportFontSubstituted,
+                $"字体 {fontName} 已替换为内置字体");
+        }
+    }
+
+    private ST_RefID GetFontId()
+    {
+        if (_fontId != null) return _fontId;
+
+        var font = _doc.Prm.AddFontRet(_font);
+        _fontId = new ST_RefID(font.GetObjID()!);
+        return _fontId;
+    }
+
+    private static IColor GetFillColor(Letter letter) =>
+        letter.FillColor ?? letter.Color ?? RGBColor.Black;
+
+    private static string ColorKey(Letter letter) => GetFillColor(letter).GetType().Name + ":" + GetFillColor(letter);
+
+    private static (double X, double Y) Map(PathState state, PageMapper mapper, double x, double y)
+    {
+        var (px, py) = state.Ctm.Apply(x, y);
+        return mapper.Map(px, py);
+    }
+
+    private static double[] ToRgb(double gray) => new[] { gray, gray, gray };
+
+    private static double[] ToRgb(double r, double g, double b) => new[] { r, g, b };
+
+    private static double[] ToRgb(double c, double m, double y, double k) =>
+        new[]
+        {
+            (1d - c) * (1d - k),
+            (1d - m) * (1d - k),
+            (1d - y) * (1d - k),
+        };
+
+    private static double[] ToRgb(IColor color) =>
+        color switch
+        {
+            RGBColor rgb => new[] { rgb.R, rgb.G, rgb.B },
+            GrayColor gray => ToRgb(gray.Gray),
+            CMYKColor cmyk => ToRgb(cmyk.C, cmyk.M, cmyk.Y, cmyk.K),
+            _ => new[] { 0d, 0d, 0d },
+        };
+
+    private static int[] ToChannels(double[] rgb) =>
+        rgb.Select(v => Math.Clamp((int)Math.Round(v * 255d), 0, 255)).ToArray();
+
+    private static LineCapType ToCap(LineCapStyle cap) =>
+        cap switch
+        {
+            LineCapStyle.Round => LineCapType.Round,
+            LineCapStyle.ProjectingSquare => LineCapType.Square,
+            _ => LineCapType.Butt,
+        };
+
+    private static LineJoinType ToJoin(LineJoinStyle join) =>
+        join switch
+        {
+            LineJoinStyle.Round => LineJoinType.Round,
+            LineJoinStyle.Bevel => LineJoinType.Bevel,
+            _ => LineJoinType.Miter,
+        };
+
+    private void Unsupported(string code, string message) => Warn(code, message, unsupported: true);
+
+    private void Warn(string code, string message, bool unsupported = false)
+    {
+        if (unsupported) HasUnsupported = true;
+        if (_warned.Add(code + "\u0000" + message))
+            _diagnostics.Add(new ConversionDiagnostic(code, ConversionDiagnosticSeverity.Warning, message));
+    }
+
+    public void Dispose() => _doc.Dispose();
+
+    /// <summary>PDF 图形状态（q/Q 栈中的一项）。</summary>
+    private sealed class PathState
+    {
+        public Matrix Ctm = Matrix.Identity;
+        public double LineWidth = 1d;
+        public LineCapStyle Cap = LineCapStyle.Butt;
+        public LineJoinStyle Join = LineJoinStyle.Miter;
+        public double MiterLimit = 10d;
+        public LineDashPattern? Dash;
+        public double[] FillColor = { 0d, 0d, 0d };
+        public double[] StrokeColor = { 0d, 0d, 0d };
+
+        public PathState Clone() => new()
+        {
+            Ctm = Ctm,
+            LineWidth = LineWidth,
+            Cap = Cap,
+            Join = Join,
+            MiterLimit = MiterLimit,
+            Dash = Dash,
+            FillColor = FillColor,
+            StrokeColor = StrokeColor,
+        };
+    }
+
+    /// <summary>PDF 页面空间（点，y 向上）→ OFD 页面空间（毫米，y 向下）。</summary>
+    private readonly struct PageMapper
+    {
+        private readonly double _left;
+        private readonly double _bottom;
+        private readonly double _width;
+        private readonly double _height;
+
+        public PageMapper(PdfRectangle media, int rotation)
+        {
+            _left = media.Left;
+            _bottom = media.Bottom;
+            _width = media.Width;
+            _height = media.Height;
+
+            Rotation = ((rotation % 360) + 360) % 360;
+            if (Rotation is not (0 or 90 or 180 or 270)) Rotation = 0;
+        }
+
+        public int Rotation { get; }
+
+        public double Width => (Rotation is 90 or 270 ? _height : _width) * MillimetersPerPoint;
+
+        public double Height => (Rotation is 90 or 270 ? _width : _height) * MillimetersPerPoint;
+
+        public (double X, double Y) Map(double xPt, double yPt)
+        {
+            double x = xPt - _left;
+            double y = yPt - _bottom;
+
+            return Rotation switch
+            {
+                90 => (y * MillimetersPerPoint, x * MillimetersPerPoint),
+                180 => ((_width - x) * MillimetersPerPoint, y * MillimetersPerPoint),
+                270 => ((_height - y) * MillimetersPerPoint, (_width - x) * MillimetersPerPoint),
+                _ => (x * MillimetersPerPoint, (_height - y) * MillimetersPerPoint),
+            };
+        }
+    }
+
+    /// <summary>PDF 行向量约定矩阵：[A B C D E F] → (x, y, 1) × 3×3。</summary>
+    private readonly struct Matrix
+    {
+        public Matrix(double a, double b, double c, double d, double e, double f)
+        {
+            A = a;
+            B = b;
+            C = c;
+            D = d;
+            E = e;
+            F = f;
+        }
+
+        public double A { get; }
+        public double B { get; }
+        public double C { get; }
+        public double D { get; }
+        public double E { get; }
+        public double F { get; }
+
+        public static Matrix Identity => new(1d, 0d, 0d, 1d, 0d, 0d);
+
+        public (double X, double Y) Apply(double x, double y) =>
+            (x * A + y * C + E, x * B + y * D + F);
+
+        /// <summary>组合：先本矩阵再 <paramref name="next"/>。</summary>
+        public Matrix Multiply(Matrix next) => new(
+            A * next.A + B * next.C,
+            A * next.B + B * next.D,
+            C * next.A + D * next.C,
+            C * next.B + D * next.D,
+            E * next.A + F * next.C + next.E,
+            E * next.B + F * next.D + next.F);
+    }
+}
