@@ -651,7 +651,7 @@ dotnet run --project tools\InvoiceDemo -c Release -- --seal-type 1   # 单位公
 ## 与 Java 版本的对拍
 
 > **仓库范围说明**：`tools/javaprobe`、`tools/SignProbe`、`tools/InvoiceDemo`、`tools/fonts`
-> 属于开发仓库（与 `ofdrwJava/` 参考源码同仓），**不在 `ofdrwNet` 独立发布包内**；
+> 属于开发仓库（Java 参考源码只在本地保留，不入库），**不在 `ofdrwNet` 独立发布包内**；
 > 本目录只自带 `tools/Smoke`。独立发布时，Java 对拍基线已随
 > `tests/Ofd.Tests/TestData/java-*-golden.txt` 提供，可直接复核。
 

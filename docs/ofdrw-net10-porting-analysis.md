@@ -1,5 +1,8 @@
 # OFD R&W (Java) → .NET 10 移植分析与可行性报告
 
+> 说明：迁移基线为上游 **ofdrw 2.5.3**；Java 参考源码不随本仓库分发，
+> 文中 `ofdrwJava/...` 形式的链接表示**上游仓库内的相对路径**，仅用于定位对照代码。
+
 - 分析对象：`ofdrwJava/`（OFD Reader & Writer 2.4.0，Apache-2.0，GB/T 33190-2016 实现）
 - 目标：`ofdrwNet/`（当前为空目录），.NET 10
 - 实测环境：Windows，.NET SDK 10.0.402（已安装），NuGet 可用

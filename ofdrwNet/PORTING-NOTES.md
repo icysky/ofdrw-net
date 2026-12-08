@@ -12,15 +12,14 @@
 |---|---|
 | 上游项目 | OFD Reader & Writer (ofdrw) |
 | 上游地址 | https://gitee.com/ofdrw/ofdrw（作者 Gitee 同步仓库，优先）<br>https://github.com/ofdrw/ofdrw（原始仓库） |
-| 移植基线 | **2.4.0**（本移植实际对照版本） |
-| 本机 Java 参考源码 | `ofdrwJava/` 已同步至上游 **2.5.3**（2026-12-03，MIT） |
+| 迁移基线 | **2.5.3**（本移植的对照版本；Java 源码不随本仓库分发） |
 | 上游许可证 | 2.4.0 为 Apache License 2.0；2.5.0 起改为 MIT License |
 | 本项目 | ofdrwNet，C# / .NET 10 |
 | 本项目许可证 | Apache License 2.0 |
 | 移植方式 | 按模块与类结构对照移植；平台相关能力以 .NET 生态重写 |
 
 移植覆盖 OFD 读取、编辑、排版生成、数字签名/签章、加密容器、OFD-A 归档转换与文档合并，
-不依赖 Java 运行时。`ofdrwJava/` 中的 2.5.x 新代码仅作为后续移植参考，尚未全部纳入 `ofdrwNet`。
+不依赖 Java 运行时。2.5.x 中尚未纳入 `ofdrwNet` 的部分留作后续移植参考。
 
 ## 2. 模块映射
 

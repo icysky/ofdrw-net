@@ -3,7 +3,7 @@ param(
     [string]$ApiKey = $env:NUGET_API_KEY,
     [string]$Source = 'https://api.nuget.org/v3/index.json',
     [string]$PackageDirectory,
-    [string]$Version = '0.2.2',
+    [string]$Version = '0.3.0',
     [switch]$SkipDuplicate
 )
 

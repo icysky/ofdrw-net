@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = '0.2.2',
+    [string]$Version = '0.3.0',
     [string]$OutputDirectory
 )
 
@@ -34,7 +34,8 @@ $expected = @(
     'OfdNet.Font',
     'OfdNet.Layout',
     'OfdNet.Archive',
-    'OfdNet.Tool'
+    'OfdNet.Tool',
+    'OfdNet.Conversion'
 )
 
 $packages = Get-ChildItem $OutputDirectory -Filter *.nupkg | Sort-Object Name
@@ -86,8 +87,8 @@ foreach ($name in $expected) {
             }
 
             $dependencyCount = ([regex]::Matches($nuspec, '<dependency id="OfdNet\.')).Count
-            if ($dependencyCount -ne 10) {
-                throw "OfdNet meta package should depend on 10 modules, found $dependencyCount."
+            if ($dependencyCount -ne 11) {
+                throw "OfdNet meta package should depend on 11 modules, found $dependencyCount."
             }
         }
     }

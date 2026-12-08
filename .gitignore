@@ -21,6 +21,9 @@ build/
 .gradle/
 .mvn/wrapper/maven-wrapper.jar
 
+# Java 上游参考源码：仅本地保留用于逐类对照，不随仓库分发
+ofdrwJava/
+
 # ===== IDE / 工具 =====
 .freebuff/
 .vscode/
