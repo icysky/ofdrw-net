@@ -131,6 +131,16 @@
   其 `ResourceID` 指向的矢量内容留待后续阶段解析。
 - 自身 CTM 缺失或不是 6 元素时沿用父级矩阵，避免单条脏数据中断遍历。
 
+### 3.9 转换契约与预算骨架（P9-B）
+
+- 新增 `Ofd.Conversion` 工程：`ConversionOptions`（输入/页数/输出预算、覆盖策略、临时目录）、
+  `ConversionContext`（预算校验、取消、临时目录、诊断收集与结果汇总）、
+  `ConversionResult` / `ConversionDiagnostic`（稳定错误码与级别）、
+  `ConversionRejectedException`（策略拒绝）与 `AtomicFileWriter`（同目录临时文件写完后替换）。
+- 只提供基础设施，不包含任何格式转换实现；取消使用标准 `OperationCanceledException`，
+  预算拒绝使用 `ConversionRejectedException`，错误码见 `ConversionDiagnosticCodes`。
+- 原子写出失败时保留原文件并清理临时文件；`Overwrite=false` 时目标存在直接拒绝。
+
 ## 4. 修改 / 替换（能力对应，实现不同）
 
 | 上游实现 | 本项目实现 | 说明 |
@@ -155,7 +165,7 @@
 
 - **`ofdrw-converter`**：PDF→OFD、OFD→PDF/图片/HTML/SVG、字体解析与子集化。
   原“未纳入移植”的排除决策已于 2026-12-08 解除，按 `docs/ofdrw-net10-porting-plan.md` 的
-  P9 路线分阶段实施；截至 P9-A 仅完成 Reader 通用图元遍历器，尚未移植 Java converter。
+  P9 路线分阶段实施；截至 P9-B 已完成 Reader 通用图元遍历器与转换契约骨架，尚未移植 Java converter。
   参考项目 `whynpc9/ofdrw.net`（MIT）仅用于能力契约与失败语义参考，不复制源码、不引入其依赖。
 - **`ofdrw-graphics2d`**：converter 专用的 `Graphics2D` 支撑；仍不移植。
   参考项目的 `OfdGraphics` 是自有绘图 API，不是 AWT `Graphics2D` 兼容层。

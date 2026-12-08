@@ -26,6 +26,7 @@
 | `Ofd.Layout` | `ofdrw-layout` | 排版引擎：Div 树 → 分段 → 虚拟页面 → 页面图元 |
 | `Ofd.Archive` | `ofdrw-archive` | OFD-A 合规检查（23 条规则）与转换（23 个处理器） |
 | `Ofd.Tool` | `ofdrw-tool` | 文档合并、页面删除、裸文档构造 |
+| `Ofd.Conversion` | —（P9 新增） | 转换基础设施：预算、取消、诊断与原子写出 |
 
 ## 快速上手
 
@@ -577,6 +578,7 @@ java -cp "<cp>;tools\javaprobe\classes" Probe validate tools\javaprobe\out\cs-se
 src/
   Ofd.Core/  Ofd.Pkg/  Ofd.Reader/  Ofd.Crypto/  Ofd.Sign/
   Ofd.Gm/    Ofd.Font/ Ofd.Layout/  Ofd.Archive/ Ofd.Tool/
+  Ofd.Conversion/            转换契约与预算（P9）
 tests/Ofd.Tests/           单元 / 集成 / golden 测试
 tools/Smoke/               最小控制台验证程序（不启动 testhost）
 ```

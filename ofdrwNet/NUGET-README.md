@@ -26,6 +26,7 @@ dotnet add package OfdNet.Gm         # SM2 / SM3 / SES 国密结构
 dotnet add package OfdNet.Font       # 字体度量 / 字体子集化
 dotnet add package OfdNet.Archive    # OFD-A 检查与转换
 dotnet add package OfdNet.Tool       # 合并、页面删除等工具
+dotnet add package OfdNet.Conversion # 转换契约与预算（P9 基础设施）
 ```
 
 目标框架：**.NET 10**。
