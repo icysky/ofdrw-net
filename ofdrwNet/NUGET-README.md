@@ -1,7 +1,7 @@
 # OfdNet
 
 [ofdrw](https://gitee.com/ofdrw/ofdrw) 的 **.NET 10** 移植，提供 OFD 文档的读取、编辑、排版生成、
-数字签名、加密、OFD-A 归档转换、OFD→SVG/PNG/JPEG/PDF、纯文本/图片/PDF→OFD 与文档合并。
+数字签名、加密、OFD-A 归档转换、OFD→SVG/PNG/JPEG/PDF/HTML、纯文本/图片/PDF→OFD 与文档合并。
 
 > 本项目是社区移植，不是 ofdrw 官方发布，不代表上游背书。
 
@@ -26,7 +26,7 @@ dotnet add package OfdNet.Gm         # SM2 / SM3 / SES 国密结构
 dotnet add package OfdNet.Font       # 字体度量 / 字体子集化
 dotnet add package OfdNet.Archive    # OFD-A 检查与转换
 dotnet add package OfdNet.Tool       # 合并、页面删除等工具
-dotnet add package OfdNet.Conversion # 转换契约、OFD→SVG/PNG/JPEG/PDF 与文本/图片/PDF→OFD
+dotnet add package OfdNet.Conversion # 转换契约、OFD→SVG/PNG/JPEG/PDF/HTML 与文本/图片/PDF→OFD
 ```
 
 目标框架：**.NET 10**。

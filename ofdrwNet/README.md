@@ -26,7 +26,7 @@
 | `Ofd.Layout` | `ofdrw-layout` | 排版引擎：Div 树 → 分段 → 虚拟页面 → 页面图元 |
 | `Ofd.Archive` | `ofdrw-archive` | OFD-A 合规检查（23 条规则）与转换（23 个处理器） |
 | `Ofd.Tool` | `ofdrw-tool` | 文档合并、页面删除、裸文档构造 |
-| `Ofd.Conversion` | —（P9 新增） | 格式转换：OFD→SVG/PNG/JPEG/PDF、纯文本/图片/PDF→OFD，含预算、取消、诊断与原子写出 |
+| `Ofd.Conversion` | —（P9 新增） | 格式转换：OFD→SVG/PNG/JPEG/PDF/HTML、纯文本/图片/PDF→OFD，含预算、取消、诊断与原子写出 |
 
 ## 快速上手
 
@@ -346,6 +346,27 @@ new PdfToOfdConverter().Convert("locked.pdf", "out.ofd",
 字体族按字体名映射到系统字族并记录 `PDF_IMPORT_FONT_SUBSTITUTED`；Form XObject 内路径、
 文字裁剪与斜向文字尚未实现，`FailOnUnsupported = true` 时对无法可靠表达的图元抛出
 `ConversionRejectedException`。
+
+### 12. OFD→HTML
+
+```csharp
+using Ofd.Conversion;
+using Ofd.Conversion.Html;
+
+// 整份文档 → 单个 HTML 文件（可直接用浏览器打开）
+var result = new OfdToHtmlConverter().Convert("in.ofd", "out.html",
+    htmlOptions: new OfdToHtmlOptions { Title = "合同" });
+
+// 只取 HTML 字符串（预览/测试）
+using var reader = new OFDReader("in.ofd");
+string html = new OfdToHtmlConverter().Render(reader);
+```
+
+每页输出一个绝对定位的毫米尺寸容器：文字是逐字定位的 `<span>`（可选中、可检索），
+路径与图片是内嵌 `<svg>` 图层，图层在文字前后切换以保持遮挡关系。字体以 `@font-face`
+内嵌（`EmbedFonts = false` 可显著减小体积），图片以 data URI 内嵌。
+文字基线用 `transform: translateY(-ratio em)` 近似（`TextBaselineRatio` 默认 0.8），
+与位图/SVG 导出相比存在亚毫米级垂直偏差；文字裁剪与 `CompositeObject` 会记录警告并跳过。
 
 ## 构建与测试
 

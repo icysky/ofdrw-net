@@ -222,8 +222,28 @@
   斜向（非 90° 整数倍）文字按最近的轴向输出（记 `PDF_IMPORT_TEXT_ORIENTATION_UNSUPPORTED`）；
   加密 PDF 需提供 `Password`，否则以 `PDF_IMPORT_ENCRYPTED` 拒绝。
 
-## 4. 修改 / 替换（能力对应，实现不同）
+### 3.15 OFD→HTML（P9-H）
 
+- 新增 `OfdToHtmlConverter` / `OfdToHtmlOptions`（`Ofd.Conversion.Html`）：`Convert` 写出单文件
+  HTML，`Render` 直接返回 HTML 字符串；复用 `PageContentWalker`、`OfdPathGeometry.TryBuildSvg`
+  与 `ImageUtils.ReadJb2`。
+- 版面：每页一个 `.ofd-page` 绝对定位容器，尺寸按毫米设置；文字输出为逐字定位的
+  `<span class="ofd-text">`（可选中、可检索），路径与图片输出为内嵌 `<svg class="ofd-graphics">`
+  图层。遍历时遇到文字就收尾当前 SVG 图层、文字之后再开新图层，从而保持「图形→文字→图形」的
+  内容流顺序与遮挡关系。
+- 文字：`font-size`/`left`/`top` 全部用毫米，图元 CTM 的线性部分输出为 CSS `matrix()`，
+  位移折进 `left`/`top`；阅读方向输出 `rotate(Ndeg)`；基线用
+  `transform: translateY(-ratio em)` 近似（`TextBaselineRatio` 默认 0.8）。
+  描边文字输出 `-webkit-text-stroke`（不支持该属性的浏览器忽略）。
+- 字体：`@font-face` + data URI 内嵌 TTF/OTF（`EmbedFonts` 默认 true）；TTC、缺失文件或
+  关闭内嵌时回退字体族名并记 `HTML_FONT_NOT_EMBEDDED`。图片：data URI 内嵌（PNG/JPEG/GIF/BMP，
+  JBIG2 先转 PNG），`EmbedImages=false` 时跳过并记 `HTML_IMAGE_NOT_EMBEDDED`。
+- 裁剪：`Clips` 输出为 `<clipPath clipPathUnits="userSpaceOnUse">`，按 `TransFlag` 决定放在
+  `transform` 内层还是外层；文字裁剪未实现（记 `HTML_UNSUPPORTED_CLIP`）。
+- 限制：`CompositeObject` 记 `HTML_UNSUPPORTED_ELEMENT`；索引色/CMYK 记
+  `HTML_COLOR_UNSUPPORTED` 并使用默认颜色；基线为近似值，与位图/SVG 相比有亚毫米级垂直偏差。
+
+## 4. 修改 / 替换（能力对应，实现不同）
 | 上游实现 | 本项目实现 | 说明 |
 |---|---|---|
 | dom4j（解析/序列化） | 自研 DOM（`DomParser`/`DomSerializer`） | 保留 dom4j 序列化契约，golden 逐字节比对 |
@@ -246,8 +266,8 @@
 
 - **`ofdrw-converter`**：PDF→OFD、OFD→PDF/图片/HTML/SVG、字体解析与子集化。
   原“未纳入移植”的排除决策已于 2026-12-08 解除，按 `docs/ofdrw-net10-porting-plan.md` 的
-  P9 路线分阶段实施；截至 P9-G 已完成 Reader 通用图元遍历器、转换契约、OFD→SVG、
-  OFD→PNG/JPEG、OFD→PDF、纯文本/图片/PDF→OFD 与 JBIG2 解码，仅 OFD→HTML 未移植。
+  P9 路线分阶段实施；截至 P9-H 已完成 Reader 通用图元遍历器、转换契约、OFD→SVG、
+  OFD→PNG/JPEG、OFD→PDF、OFD→HTML、纯文本/图片/PDF→OFD 与 JBIG2 解码。
   参考项目 `whynpc9/ofdrw.net`（MIT）仅用于能力契约与失败语义参考，不复制源码。
 - **`ofdrw-graphics2d`**：converter 专用的 `Graphics2D` 支撑；仍不移植。
   参考项目的 `OfdGraphics` 是自有绘图 API，不是 AWT `Graphics2D` 兼容层。
