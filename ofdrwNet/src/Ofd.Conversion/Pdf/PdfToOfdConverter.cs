@@ -179,7 +179,7 @@ internal sealed class PdfOfdImporter : IDisposable
     };
 
     private int _imageIndex;
-    private readonly List<ImagePlacement> _imagePlacements = new();
+    private List<IPdfImage>? _pendingImages;
 
     public PdfOfdImporter(
         string outputPath,
@@ -236,9 +236,11 @@ internal sealed class PdfOfdImporter : IDisposable
         if (_options.IncludeText) ImportText(page, mapper, layer, pageNumber);
     }
 
-    /// <summary>重放内容流中的路径算子（含 CTM 栈、颜色、线型与裁剪区）。</summary>
+    /// <summary>重放内容流中的路径算子（含 CTM 栈、颜色、线型与裁剪区），并在 `Do` 处就地输出图片。</summary>
     private void ImportPaths(PdfPage page, PageMapper mapper, CT_PageBlock layer, int pageNumber)
     {
+        _pendingImages ??= page.GetImages().ToList();
+
         var state = new PathState();
         var stack = new Stack<PathState>();
         var data = new AbbreviatedData();
@@ -456,8 +458,12 @@ internal sealed class PdfOfdImporter : IDisposable
                     break;
 
                 case InvokeNamedXObject:
-                    RecordImagePlacement(state);
+                {
+                    // 图片按内容流顺序就地输出，保证与矢量路径的前后遮挡关系正确。
+                    var image = TakeImage(UnitSquareBounds(state.Ctm));
+                    if (image != null) EmitImage(image, mapper, layer, state.Clips, pageNumber);
                     break;
+                }
 
                 default:
                     break;
@@ -516,58 +522,93 @@ internal sealed class PdfOfdImporter : IDisposable
         layer.AddPageBlock(path);
     }
 
-    /// <summary>导入图片：按 PDF 中的放置矩形计算仿射矩阵，保留旋转。</summary>
+    /// <summary>导入剩余图片（Form XObject 内绘制、未在内容流 `Do` 处匹配到的图片）。</summary>
     private void ImportImages(PdfPage page, PageMapper mapper, CT_PageBlock layer, int pageNumber)
     {
-        foreach (var image in page.GetImages())
+        _pendingImages ??= page.GetImages().ToList();
+
+        foreach (var image in _pendingImages.ToArray())
         {
             _cancellationToken.ThrowIfCancellationRequested();
-
-            var bounds = image.BoundingBox;
-            if (bounds.Width <= 0d || bounds.Height <= 0d) continue;
-
-            if (!TryGetImageBytes(image, out byte[]? data, out string extension))
-            {
-                Unsupported(
-                    ConversionDiagnosticCodes.PdfImportImageFailed,
-                    $"第 {pageNumber} 页存在无法解码的图片（JPX/JPEG2000 等），已跳过");
-                continue;
-            }
-
-            string path = Path.Combine(_workDirectory, $"pdf-image-{_imageIndex++}{extension}");
-            File.WriteAllBytes(path, data!);
-
-            ST_ID? resourceId = _doc.Prm.AddImage(path);
-            if (resourceId == null)
-            {
-                Unsupported(ConversionDiagnosticCodes.PdfImportImageFailed, $"第 {pageNumber} 页图片加入资源失败，已跳过");
-                continue;
-            }
-
-            var p0 = mapper.Map(bounds.Left, bounds.Bottom);
-            var p1 = mapper.Map(bounds.Right, bounds.Bottom);
-            var p3 = mapper.Map(bounds.Left, bounds.Top);
-
-            var img = new ImageObject(_doc.MaxUnitID.IncrementAndGet());
-            img.SetResourceID(new ST_RefID(resourceId));
-            img.SetBoundary(0, 0, 1, 1);
-            img.SetCTM(new ST_Array(
-                p1.X - p0.X,
-                p1.Y - p0.Y,
-                p3.X - p0.X,
-                p3.Y - p0.Y,
-                p0.X,
-                p0.Y));
-
-            var placement = TakePlacement(bounds);
-            if (placement != null)
-            {
-                var clips = BuildClips(placement.Clips, mapper);
-                if (clips != null) img.SetClips(clips);
-            }
-
-            layer.AddPageBlock(img);
+            EmitImage(image, mapper, layer, null, pageNumber);
         }
+
+        _pendingImages.Clear();
+    }
+
+    /// <summary>把一张 PDF 图片写成 OFD ImageObject：单位边界 + 仿射 CTM，保留旋转。</summary>
+    private void EmitImage(
+        IPdfImage image,
+        PageMapper mapper,
+        CT_PageBlock layer,
+        List<ClipEntry>? clips,
+        int pageNumber)
+    {
+        var bounds = image.BoundingBox;
+        if (bounds.Width <= 0d || bounds.Height <= 0d) return;
+
+        if (!TryGetImageBytes(image, out byte[]? data, out string extension))
+        {
+            Unsupported(
+                ConversionDiagnosticCodes.PdfImportImageFailed,
+                $"第 {pageNumber} 页存在无法解码的图片（JPX/JPEG2000 等），已跳过");
+            return;
+        }
+
+        string path = Path.Combine(_workDirectory, $"pdf-image-{_imageIndex++}{extension}");
+        File.WriteAllBytes(path, data!);
+
+        ST_ID? resourceId = _doc.Prm.AddImage(path);
+        if (resourceId == null)
+        {
+            Unsupported(ConversionDiagnosticCodes.PdfImportImageFailed, $"第 {pageNumber} 页图片加入资源失败，已跳过");
+            return;
+        }
+
+        var p0 = mapper.Map(bounds.Left, bounds.Bottom);
+        var p1 = mapper.Map(bounds.Right, bounds.Bottom);
+        var p3 = mapper.Map(bounds.Left, bounds.Top);
+
+        var img = new ImageObject(_doc.MaxUnitID.IncrementAndGet());
+        img.SetResourceID(new ST_RefID(resourceId));
+        img.SetBoundary(0, 0, 1, 1);
+        img.SetCTM(new ST_Array(
+            p1.X - p0.X,
+            p1.Y - p0.Y,
+            p3.X - p0.X,
+            p3.Y - p0.Y,
+            p0.X,
+            p0.Y));
+
+        if (clips != null)
+        {
+            var clipSet = BuildClips(clips, mapper);
+            if (clipSet != null) img.SetClips(clipSet);
+        }
+
+        layer.AddPageBlock(img);
+    }
+
+    /// <summary>按包围盒把 `Do` 调用与 PdfPig 的图片匹配；匹配后从待导入列表移除。</summary>
+    private IPdfImage? TakeImage(PdfRectangle bounds)
+    {
+        if (_pendingImages == null) return null;
+
+        for (int i = 0; i < _pendingImages.Count; i++)
+        {
+            var image = _pendingImages[i];
+            var box = image.BoundingBox;
+
+            if (Math.Abs(box.Left - bounds.Left) > 1d) continue;
+            if (Math.Abs(box.Right - bounds.Right) > 1d) continue;
+            if (Math.Abs(box.Bottom - bounds.Bottom) > 1d) continue;
+            if (Math.Abs(box.Top - bounds.Top) > 1d) continue;
+
+            _pendingImages.RemoveAt(i);
+            return image;
+        }
+
+        return null;
     }
 
     /// <summary>导入文字：按字体/字号/颜色/书写方向把相邻字母合成一个 TextObject，逐字给出精确坐标。</summary>
@@ -872,39 +913,19 @@ internal sealed class PdfOfdImporter : IDisposable
     }
 
     /// <summary>记录 `Do` 调用时图片占据的页面矩形与当时的裁剪区，供图片导入时匹配。</summary>
-    private void RecordImagePlacement(PathState state)
+    private static PdfRectangle UnitSquareBounds(Matrix ctm)
     {
-        var (x0, y0) = state.Ctm.Apply(0d, 0d);
-        var (x1, y1) = state.Ctm.Apply(1d, 0d);
-        var (x2, y2) = state.Ctm.Apply(1d, 1d);
-        var (x3, y3) = state.Ctm.Apply(0d, 1d);
+        var (x0, y0) = ctm.Apply(0d, 0d);
+        var (x1, y1) = ctm.Apply(1d, 0d);
+        var (x2, y2) = ctm.Apply(1d, 1d);
+        var (x3, y3) = ctm.Apply(0d, 1d);
 
         double left = Math.Min(Math.Min(x0, x1), Math.Min(x2, x3));
         double right = Math.Max(Math.Max(x0, x1), Math.Max(x2, x3));
         double bottom = Math.Min(Math.Min(y0, y1), Math.Min(y2, y3));
         double top = Math.Max(Math.Max(y0, y1), Math.Max(y2, y3));
 
-        _imagePlacements.Add(new ImagePlacement(
-            new PdfRectangle(left, bottom, right, top),
-            new List<ClipEntry>(state.Clips)));
-    }
-
-    /// <summary>按包围盒匹配 `Do` 记录；匹配不到时返回 null（图片照常输出，只是不带裁剪）。</summary>
-    private ImagePlacement? TakePlacement(PdfRectangle bounds)
-    {
-        for (int i = 0; i < _imagePlacements.Count; i++)
-        {
-            var placement = _imagePlacements[i];
-            if (Math.Abs(placement.Bounds.Left - bounds.Left) > 1d) continue;
-            if (Math.Abs(placement.Bounds.Right - bounds.Right) > 1d) continue;
-            if (Math.Abs(placement.Bounds.Bottom - bounds.Bottom) > 1d) continue;
-            if (Math.Abs(placement.Bounds.Top - bounds.Top) > 1d) continue;
-
-            _imagePlacements.RemoveAt(i);
-            return placement;
-        }
-
-        return null;
+        return new PdfRectangle(left, bottom, right, top);
     }
 
     private void Unsupported(string code, string message) => Warn(code, message, unsupported: true);
@@ -947,9 +968,6 @@ internal sealed class PdfOfdImporter : IDisposable
 
     /// <summary>一条 PDF 裁剪路径（坐标已映射到 OFD 页面空间）。</summary>
     private readonly record struct ClipEntry(AbbreviatedData Data, bool EvenOdd);
-
-    /// <summary>`Do` 调用记录的图片放置：PDF 页面空间包围盒 + 当时的裁剪区。</summary>
-    private sealed record ImagePlacement(PdfRectangle Bounds, List<ClipEntry> Clips);
 
     /// <summary>PDF 页面空间（点，y 向上）→ OFD 页面空间（毫米，y 向下）。</summary>
     private readonly struct PageMapper

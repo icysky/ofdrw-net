@@ -507,6 +507,57 @@ public class PdfImportConversionTests : IDisposable
         Assert.Contains(FeatureWorkspace.ZipEntryNames(output), name => name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public void Convert_keeps_content_order_between_images_and_paths()
+    {
+        string png = _workspace.PathOf("zorder.png");
+        using (var bitmap = new SKBitmap(16, 16))
+        {
+            using (var canvas = new SKCanvas(bitmap)) canvas.Clear(new SKColor(255, 0, 0));
+            using var image = SKImage.FromBitmap(bitmap);
+            using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+            using var stream = File.Create(png);
+            data.SaveTo(stream);
+        }
+
+        string pdf = _workspace.PathOf("zorder.pdf");
+        using (var document = new PdfSharp.Pdf.PdfDocument())
+        {
+            var page = document.AddPage();
+            page.Width = PdfSharp.Drawing.XUnit.FromMillimeter(210d);
+            page.Height = PdfSharp.Drawing.XUnit.FromMillimeter(297d);
+
+            using var graphics = PdfSharp.Drawing.XGraphics.FromPdfPage(page);
+            using var stream = File.OpenRead(png);
+            using var image = PdfSharp.Drawing.XImage.FromStream(stream);
+
+            graphics.DrawImage(image, 20d, 20d, 40d, 30d);
+            graphics.DrawRectangle(PdfSharp.Drawing.XBrushes.Blue, 25d, 25d, 10d, 10d);
+            document.Save(pdf);
+        }
+
+        string output = _workspace.PathOf("zorder.ofd");
+        Assert.True(_converter.Convert(pdf, output).IsSuccess);
+
+        using var reader = new OFDReader(output);
+        var kinds = PageContentWalker.Walk(reader, 1).Select(item => item.Element.GetType().Name).ToList();
+        int imageIndex = kinds.IndexOf("ImageObject");
+        int pathIndex = kinds.IndexOf("PathObject");
+
+        Assert.True(imageIndex >= 0, $"应导入图片：{string.Join(",", kinds)}");
+        Assert.True(pathIndex >= 0, $"应导入矩形：{string.Join(",", kinds)}");
+        Assert.True(imageIndex < pathIndex, $"图片应先于覆盖它的矩形输出：{string.Join(",", kinds)}");
+
+        using var page2 = new OfdToImageConverter().RenderPage(reader, 1, new OfdToImageOptions { Dpi = 96 });
+
+        // PDFsharp 坐标单位是点：图片 20~60pt（≈27~80px），矩形 25~35pt（≈33~47px）
+        var covered = page2.Bitmap.GetPixel(40, 40);
+        Assert.True(covered.Blue > 180 && covered.Red < 90, $"矩形应覆盖图片，实际 {covered}");
+
+        var visible = page2.Bitmap.GetPixel(70, 60);
+        Assert.True(visible.Red > 180 && visible.Blue < 90, $"图片应可见，实际 {visible}");
+    }
+
     private static void AssertRed(SKBitmap bitmap, int x, int y)
     {
         var pixel = bitmap.GetPixel(x, y);
