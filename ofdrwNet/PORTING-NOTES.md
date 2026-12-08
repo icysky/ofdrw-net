@@ -164,6 +164,15 @@
   由 `Ofd.Reader.Tools.ImageUtils.ReadJb2` 统一封装；OFD→SVG 也会把包内 JBIG2 解码后
   以 PNG data URI 内嵌。版本与许可见 `THIRD-PARTY-NOTICES.md`。
 
+### 3.12 OFD→PNG/JPEG（P9-E）
+
+- 新增 `OfdToImageConverter` / `OfdToImageOptions` / `RasterPageResult`：使用 SkiaSharp
+  直接栅格化单页，支持 PNG/JPEG、DPI、背景色、JPEG 质量与像素上限。
+- 路径、文本、图片、CTM、透明度与裁剪与 SVG 导出共用同一遍历器；包内 JBIG2 图像会先解码
+  再绘制。`CompositeObject`、文字裁剪、HScale/CharDirection 等限制与 SVG 一致。
+- `MaxPixels` 默认 5000 万，超出以 `RASTER_PAGE_TOO_LARGE` 拒绝；`FailOnUnsupported=true`
+  时对无法可靠表达的图元中止。
+
 ## 4. 修改 / 替换（能力对应，实现不同）
 
 | 上游实现 | 本项目实现 | 说明 |
@@ -188,8 +197,8 @@
 
 - **`ofdrw-converter`**：PDF→OFD、OFD→PDF/图片/HTML/SVG、字体解析与子集化。
   原“未纳入移植”的排除决策已于 2026-12-08 解除，按 `docs/ofdrw-net10-porting-plan.md` 的
-  P9 路线分阶段实施；截至 P9-D 已完成 Reader 通用图元遍历器、转换契约、OFD→SVG、
-  纯文本/图片→OFD 与 JBIG2 解码，尚未移植 Java converter 的 PDF 方向。
+  P9 路线分阶段实施；截至 P9-E 已完成 Reader 通用图元遍历器、转换契约、OFD→SVG、
+  OFD→PNG/JPEG、纯文本/图片→OFD 与 JBIG2 解码，尚未移植 Java converter 的 PDF 方向。
   参考项目 `whynpc9/ofdrw.net`（MIT）仅用于能力契约与失败语义参考，不复制源码。
 - **`ofdrw-graphics2d`**：converter 专用的 `Graphics2D` 支撑；仍不移植。
   参考项目的 `OfdGraphics` 是自有绘图 API，不是 AWT `Graphics2D` 兼容层。

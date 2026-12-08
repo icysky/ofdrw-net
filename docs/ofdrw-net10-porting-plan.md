@@ -169,7 +169,7 @@ P2-C 限制：Table 输出绝对定位虚拟页，需通过 `OFDDoc.AddVPage` �
 | P9-B | 转换契约与预算骨架 | 已完成（511/511） | 选项/结果、输入预算、取消、原子写出、明确拒绝；不产出转换文件 |
 | P9-C | OFD→SVG | 已完成（541/541） | 单页自包含 SVG；字体/图片内嵌或明确拒绝；不静默丢图元 |
 | P9-D | 纯文本 / 图片→OFD | 已完成（549/549） | 复用 `OFDDoc`；图片一图一页；JBIG2 解码支持 |
-| P9-E | OFD→PNG/JPEG | 待开始 | SkiaSharp 直接栅格化；不新增原生 PDF 依赖 |
+| P9-E | OFD→PNG/JPEG | 已完成（554/554） | SkiaSharp 直接栅格化；不新增原生 PDF 依赖 |
 | P9-F | OFD→PDF | 待开始 | PdfSharpCore；文本/路径/图片/裁剪；CGTransform 仅受限 profile |
 | P9-G | PDF→OFD | 待开始 | 双层或受限矢量；PDFium/PdfPig；转换后签名失效需重签 |
 
@@ -184,6 +184,8 @@ P2-C 限制：Table 输出绝对定位虚拟页，需通过 `OFDDoc.AddVPage` �
 P9-C 限制：仅单页；`CompositeObject`、文字裁剪、TTC 字体、TIFF/JPEG2000 图片与不支持的路径操作符会记录警告并跳过，`FailOnUnsupported=true` 时中止；颜色目前支持灰度/RGB，索引色与 CMYK 明确警告；字体和图片默认内嵌为 data URI，JBIG2 会解码后转为 PNG 内嵌。
 
 P9-D 限制：文本仅接受严格 UTF-8；图片一图一页，默认等比缩放到版心并居中；JBIG2 依赖 `JBig2Decoder.NETStandard 1.5.2`（MIT/BSD-3-Clause，无其他依赖），仅解码第一页二值图；不支持 JPEG2000/TIFF 等未接入的格式。
+
+P9-E 限制：SkiaSharp 直接栅格化；`CompositeObject`、文字裁剪、HScale/CharDirection 会记录警告并跳过或忽略；颜色仅支持灰度/RGB；JPEG 无透明通道；默认白底，可设透明背景；`MaxPixels` 默认 5000 万，超出明确拒绝。
 
 ## 5. 残余风险登记
 

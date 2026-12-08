@@ -6,7 +6,7 @@
 > [PORTING-NOTES.md](PORTING-NOTES.md)；许可与第三方声明见 [LICENSE](LICENSE)、[NOTICE](NOTICE)。
 
 - **类级 1:1 移植**：Java 侧 454 个类全部对应实现（`pkg` 中 3 个 DOM 工具类按等价能力合并）
-- **测试**：549 个测试（单元 + 端到端 + 功能矩阵 + 结构签名 golden + Java 对拍）
+- **测试**：554 个测试（单元 + 端到端 + 功能矩阵 + 结构签名 golden + Java 对拍）
   > 其中 2 个排版测试（`OpticalKerningTests`、`CanvasFontParsingTests`）需要自备仿宋字体；
   > 公开仓库不包含该字体，未放置字体时这两个测试会失败，见
   > [src/Ofd.Font/Assets/FangSong/README.md](src/Ofd.Font/Assets/FangSong/README.md)。
@@ -282,6 +282,27 @@ new ImageToOfdConverter().Convert("scan.png", "image.ofd",
 支持 PNG/JPEG/BMP/GIF/WebP 等 SkiaSharp 可解码格式；JBIG2 通过
 `JBig2Decoder.NETStandard 1.5.2`（MIT/BSD-3-Clause）解码，仅第一页二值图。
 空文本、非法 UTF-8、无法解码图片会抛出 `ConversionRejectedException`。
+
+### 9. OFD→PNG/JPEG
+
+```csharp
+using Ofd.Conversion;
+
+// PNG（默认 96 DPI，白底）
+new OfdToImageConverter().ConvertPage("in.ofd", 1, "page.png");
+
+// JPEG
+new OfdToImageConverter().ConvertPage("in.ofd", 1, "page.jpg",
+    imageOptions: new OfdToImageOptions
+    {
+        Format = OfdRasterFormat.Jpeg,
+        JpegQuality = 85
+    });
+```
+
+使用 SkiaSharp 直接栅格化，不依赖 PDF 引擎；包内 JBIG2 会先解码再绘制。
+PNG 可设 `BackgroundColor = SKColors.Transparent`；JPEG 无透明通道。
+`MaxPixels` 默认 5000 万，超出抛出 `RASTER_PAGE_TOO_LARGE`。
 
 ## 构建与测试
 
