@@ -6,12 +6,13 @@
 ## 1. 范围
 
 ### 交付能力
-OFD 生成、解析、内容编辑、签章/验签（SES v1 / v4 / v5、GB/T 35275）、加密容器（口令/证书）、拆分/合并/删页、OFD-A 归档检查与转换（GB/T 42133-2022）。
+OFD 生成、解析、内容编辑、签章/验签（SES v1 / v4 / v5、GB/T 35275）、加密容器（口令/证书）、拆分/合并/删页、OFD-A 归档检查与转换（GB/T 42133-2022）；转换能力按 P9 分阶段补充（当前完成 Reader 通用图元遍历）。
 
-### 明确排除（已决策）
-- `ofdrw-converter`（PDF→OFD、OFD→PDF、OFD→IMG）
-- `ofdrw-graphics2d`（converter 专用支撑）
-- 连带消除：fontbox TTF 解析器直译、JBIG2 解码、PDF 渲染引擎选型——约 15,000 行。
+### 转换能力（2026-12-08 解除排除，分阶段实施）
+- 原排除项 `ofdrw-converter`、`ofdrw-graphics2d` 与 PDF/SVG 转换已由用户解除限制，按 P9 路线分阶段推进。
+- 不直接移植 Java converter/graphics2d；优先复用现有 `Ofd.Core/Pkg/Reader/Layout` 模型，新增能力默认不改变旧行为。
+- 仍不包含 fontbox TTF 直译、JBIG2 解码与 PDF 渲染引擎；后续如需要，单独立项并先做依赖与许可审查。
+- 参考项目评估见 P8，阶段状态与验收见 P9。
 
 ### 包含模块（Java 行数 → .NET 工程）
 
@@ -121,7 +122,63 @@ P2-C 子项进度：C1 Table 已完成（固定布局、续页重复表头、Kee
 
 P2-C 限制：Table 输出绝对定位虚拟页，需通过 `OFDDoc.AddVPage` 加入，不参与流式分段；行不跨页拆分，单行高于页面可用高度时会溢出，行高由调用方约束。
 
-明确不做：`ofdrw-converter`、`ofdrw-graphics2d`、PDF/SVG 转换。
+转换能力按 P9 分阶段实施；参考项目评估见下节 P8（仅作设计参考，不复制源码）。
+
+### P8 转换能力参考评估（设计参考，已解除排除）
+
+参考项目：<https://github.com/whynpc9/ofdrw.net>。依据其 README、LICENSE、THIRD-PARTY-NOTICES、[能力矩阵](https://raw.githubusercontent.com/whynpc9/ofdrw.net/main/docs/content/reference/feature-parity.md)与[转换约定](https://raw.githubusercontent.com/whynpc9/ofdrw.net/main/docs/content/reference/conversion-contracts.md)，调研时间 2026-12-08。
+
+| 项目事实 | 结论 |
+|---|---|
+| 身份 | 独立 .NET 实现（GitHub API `fork: false`），仅与本项目共享 Java ofdrw 概念上游；本项目 `origin` 为 `icysky/ofdrw-net` |
+| 许可 | 远程 MIT（`Copyright (c) 2026 whynpc9`），本项目 Apache-2.0；未复制其代码 |
+| 版本 / 活跃度 | 创建 2026-02-15，最近推送 2026-12-04；11 star / 3 fork；最新 release v0.5.1（2026-11-24）；2026-12-04 两次 CI 失败，2026-12-07 NuGet advisories 成功 |
+
+| 转换方向 | 远程自述状态 | 依赖 / 实现路线 |
+|---|---|---|
+| OFD→PDF | 部分支持（预览） | PdfSharpCore + SixLabors.Fonts/ImageSharp；CGTransform 仅接纳受限 profile |
+| PDF→OFD | 部分支持 | 默认双层：Docnet.Core（PDFium）栅格视觉层 + PdfPig 文字语义层；另有受限矢量模式 |
+| OFD→PNG/JPEG | 有限实现 | 经中间 PDF 由 PDFium 栅格化，再用 ImageSharp 编码 |
+| 图片→OFD | 有限实现 | 一图一页，等比居中 |
+| OFD→SVG/HTML | 部分支持（预览） | 纯 `XElement/XDocument` 输出自包含 SVG，字体/图片 data URI 内嵌 |
+| DOCX→OFD | 已支持（预览） | DocumentFormat.OpenXml 原文直接写原生 OFD 图元，默认不经 PDF |
+| 纯文本→OFD | 部分支持 | 严格 UTF-8 输入 + Flow 分页 |
+
+可借鉴的设计约定（仅设计层，不复制代码）：
+
+- 明确入口/出口与拒绝语义：无法可靠表达的图元显式拒绝或整页回退，不静默丢内容（CGTransform profile、复杂字体与 effects）。
+- 资源与执行边界：输入、页数、像素、字节预算，取消与原子写出。
+- 保真取舍：PDF→OFD 把“栅格视觉层 + 文字语义层”与受限矢量模式分开；SVG 走纯 XML 路线并提示字体内嵌权。
+
+不可直接复用 / 风险：
+
+- 其转换代码深度绑定自有的 `Ofdrw.Net.Core/Packaging/Reader/Layout` 模型，与本仓库 `Ofd.Core/Pkg/Reader/Layout` 的 API、命名空间、目标框架与包结构均不同。
+- 新增依赖栈为 PdfPig（Apache-2.0）、Docnet.Core/PDFium（MIT）、PdfSharpCore（MIT）、ImageSharp 2.1.13（存在 `GHSA-wmxv-xphr-5c9g` 公告）、DocumentFormat.OpenXml（MIT）；引入前需做许可与安全审查并更新 `THIRD-PARTY-NOTICES.md`。
+- 其 `OfdGraphics` 原语是自有绘图 API，不是 AWT `Graphics2D` 兼容层，不能据此撤销 `ofdrw-graphics2d` 未移植的结论。
+- 远程能力矩阵自述为“部分/有限支持”，不构成 GB/T 33190 符合性或认证结论。
+
+决策（2026-12-08）：先确认“仅评估”，同日用户决定解除转换限制。P8 保留为设计参考，不再是排除依据；实施按 P9 分阶段推进，不复制源码，新增依赖限 MIT/Apache 类并更新第三方声明。
+
+### P9 转换能力实施路线（2026-12-08 起）
+
+原则：先基础设施、再单向输出、最后双向转换；每阶段独立测试、文档与提交；未完成的阶段不对外宣称“支持转换”。
+
+| 阶段 | 内容 | 状态 | 验收要点 |
+|---|---|---|---|
+| P9-A | Reader 通用图元遍历器 | 已完成（502/502） | `PageContentWalker` 覆盖 Text/Path/Image/嵌套页块/模板顺序与 CTM 累积；既有 498 项无回归 |
+| P9-B | 转换契约与预算骨架 | 待开始 | 选项/结果、输入预算、取消、原子写出、明确拒绝；不产出转换文件 |
+| P9-C | OFD→SVG | 待开始 | 单页自包含 SVG；字体/图片内嵌或明确拒绝；不静默丢图元 |
+| P9-D | 纯文本 / 图片→OFD | 待开始 | 复用 `OFDDoc`；图片一图一页；JBIG2 明确拒绝 |
+| P9-E | OFD→PNG/JPEG | 待开始 | SkiaSharp 直接栅格化；不新增原生 PDF 依赖 |
+| P9-F | OFD→PDF | 待开始 | PdfSharpCore；文本/路径/图片/裁剪；CGTransform 仅受限 profile |
+| P9-G | PDF→OFD | 待开始 | 双层或受限矢量；PDFium/PdfPig；转换后签名失效需重签 |
+
+阶段约束：
+
+- 每阶段先跑定向测试，再跑全量；测试计数以实际运行结果为准，不预先写死。
+- 新依赖仅限 MIT/Apache 类；ImageSharp 为 Six Labors Split License，需单独许可审查。
+- 只借鉴参考项目的能力契约与失败语义，不复制源码；如引用，必须保留 MIT 版权声明并更新 `NOTICE`/`THIRD-PARTY-NOTICES.md`。
+- P9-A 已提供 `PageContentWalker`/`PageGraphicItem`，`CompositeObject` 作为叶子返回，其 ResourceID 内容由后续阶段解析。
 
 ## 5. 残余风险登记
 

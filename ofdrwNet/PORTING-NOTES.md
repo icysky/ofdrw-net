@@ -122,6 +122,15 @@
   行不跨页拆分，需通过 `OFDDoc.AddVPage` 加入；单行高于页面可用高度时会溢出页面，
   行高与内边距需满足 `行高 > 2 × 内边距`，否则抛出明确异常。
 
+### 3.8 转换基础设施（P9-A）
+
+- 新增 `PageContentWalker` / `PageGraphicItem`（`Ofd.Reader`）：按 ZOrder 与图层顺序递归遍历
+  正文页与模板页，覆盖 `TextObject` / `PathObject` / `ImageObject` / `CompositeObject` 与嵌套
+  `PageBlock`，输出元素、页码、图层、模板来源、嵌套深度及累积 CTM。
+- 仅做结构遍历，不解析图片字节、字体或绘制参数；`CompositeObject` 作为叶子返回，
+  其 `ResourceID` 指向的矢量内容留待后续阶段解析。
+- 自身 CTM 缺失或不是 6 元素时沿用父级矩阵，避免单条脏数据中断遍历。
+
 ## 4. 修改 / 替换（能力对应，实现不同）
 
 | 上游实现 | 本项目实现 | 说明 |
@@ -142,12 +151,14 @@
 
 ## 5. 移除 / 未实现
 
-### 5.1 未移植模块
+### 5.1 未移植与分阶段实施模块
 
 - **`ofdrw-converter`**：PDF→OFD、OFD→PDF/图片/HTML/SVG、字体解析与子集化。
-  依赖 PDFBox、AWT `Graphics2D` 与自绘 PDF 渲染器，.NET 侧无等价能力，
-  属于独立产品线，未纳入本次移植。
-- **`ofdrw-graphics2d`**：converter 专用的 `Graphics2D` 支撑。
+  原“未纳入移植”的排除决策已于 2026-12-08 解除，按 `docs/ofdrw-net10-porting-plan.md` 的
+  P9 路线分阶段实施；截至 P9-A 仅完成 Reader 通用图元遍历器，尚未移植 Java converter。
+  参考项目 `whynpc9/ofdrw.net`（MIT）仅用于能力契约与失败语义参考，不复制源码、不引入其依赖。
+- **`ofdrw-graphics2d`**：converter 专用的 `Graphics2D` 支撑；仍不移植。
+  参考项目的 `OfdGraphics` 是自有绘图 API，不是 AWT `Graphics2D` 兼容层。
 - **`ofdrw-full`**：仅聚合依赖，无代码。
 - **`ofdrw-gv`**：仅 `GlobalVar`，已并入 `Ofd.Pkg`。
 

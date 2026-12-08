@@ -16,8 +16,9 @@
 - .NET 实现基线：上游 **ofdrw 2.4.0**
 - 本地 Java 参考源码：上游 **2.5.3**（仅作后续对照，尚未全部移植）
 - 已覆盖模块：`Core`、`Pkg`、`Reader`、`Layout`、`Font`、`Sign`、`Gm`、`Crypto`、`Archive`、`Tool`
-- 未移植模块：`ofdrw-converter`、`ofdrw-graphics2d`（PDF/OFD 互转与 AWT Graphics2D 架构依赖）
-- 测试状态：`498/498` 通过
+- 转换能力：按 P9 分阶段推进，当前已完成 Reader 通用图元遍历器；PDF/SVG/OFD 互转尚未实现
+- 转换参考评估见 `docs/ofdrw-net10-porting-plan.md` 的 P8 小节，阶段路线见 P9
+- 测试状态：`502/502` 通过
 
 ## 快速开始
 
