@@ -77,6 +77,14 @@ public static class ConversionDiagnosticCodes
     public const string PdfImportFontSubstituted = "PDF_IMPORT_FONT_SUBSTITUTED";
     public const string PdfImportColorUnsupported = "PDF_IMPORT_COLOR_UNSUPPORTED";
     public const string PdfImportTextOrientationUnsupported = "PDF_IMPORT_TEXT_ORIENTATION_UNSUPPORTED";
+    public const string HtmlUnsupportedElement = "HTML_UNSUPPORTED_ELEMENT";
+    public const string HtmlUnsupportedClip = "HTML_UNSUPPORTED_CLIP";
+    public const string HtmlPathUnsupported = "HTML_PATH_UNSUPPORTED";
+    public const string HtmlFontMissing = "HTML_FONT_MISSING";
+    public const string HtmlFontNotEmbedded = "HTML_FONT_NOT_EMBEDDED";
+    public const string HtmlImageMissing = "HTML_IMAGE_MISSING";
+    public const string HtmlImageNotEmbedded = "HTML_IMAGE_NOT_EMBEDDED";
+    public const string HtmlColorUnsupported = "HTML_COLOR_UNSUPPORTED";
 }
 
 /// <summary>转换异常基类；<see cref="Code"/> 为稳定诊断码。</summary>
