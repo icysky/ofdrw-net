@@ -26,7 +26,7 @@
 | `Ofd.Layout` | `ofdrw-layout` | 排版引擎：Div 树 → 分段 → 虚拟页面 → 页面图元 |
 | `Ofd.Archive` | `ofdrw-archive` | OFD-A 合规检查（23 条规则）与转换（23 个处理器） |
 | `Ofd.Tool` | `ofdrw-tool` | 文档合并、页面删除、裸文档构造 |
-| `Ofd.Conversion` | —（P9 新增） | 格式转换：OFD→SVG/PNG/JPEG/PDF、纯文本/图片→OFD，含预算、取消、诊断与原子写出 |
+| `Ofd.Conversion` | —（P9 新增） | 格式转换：OFD→SVG/PNG/JPEG/PDF、纯文本/图片/PDF→OFD，含预算、取消、诊断与原子写出 |
 
 ## 快速上手
 
@@ -325,6 +325,26 @@ new OfdToPdfConverter().ConvertPage("in.ofd", 1, "page-1.pdf");
 回调、系统字体、内置 Noto Serif SC（OFL），并记录 `PDF_FONT_SUBSTITUTED`。
 `CompositeObject`、文字裁剪、描边文字与透明度会记录警告并跳过或忽略，
 `FailOnUnsupported = true` 时抛出 `ConversionRejectedException`。
+
+### 11. PDF→OFD
+
+```csharp
+using Ofd.Conversion;
+using Ofd.Conversion.Pdf;
+
+// 整份 PDF → 单个 OFD（文字/路径/图片保持矢量）
+var result = new PdfToOfdConverter().Convert("in.pdf", "out.ofd");
+
+// 加密 PDF
+new PdfToOfdConverter().Convert("locked.pdf", "out.ofd",
+    pdfOptions: new PdfToOfdOptions { Password = "secret" });
+```
+
+基于 **PdfPig 0.1.15**（Apache-2.0，纯托管）解析：页面尺寸与 `/Rotate` 保留，文字按字母
+逐字写入精确坐标，路径由内容流算子重放（含 `cm` 变换、线型与灰度/RGB/CMYK 颜色），
+图片按放置矩形换算为仿射矩阵。字体统一替换为内置字体并记录
+`PDF_IMPORT_FONT_SUBSTITUTED`；裁剪区、Form XObject 内路径与旋转文字尚未实现，
+`FailOnUnsupported = true` 时对无法可靠表达的图元抛出 `ConversionRejectedException`。
 
 ## 构建与测试
 

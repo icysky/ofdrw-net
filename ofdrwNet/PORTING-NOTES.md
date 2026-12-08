@@ -194,6 +194,27 @@
   文字仅输出填充（描边记 `PDF_TEXT_STROKE_UNSUPPORTED`）；透明度不输出
   （`PDF_ALPHA_UNSUPPORTED`）；颜色仅灰度/RGB，索引色与 CMYK 记 `PDF_COLOR_UNSUPPORTED`。
 
+### 3.14 PDF→OFD（P9-G）
+
+- 新增 `PdfToOfdConverter` / `PdfToOfdOptions`（`Ofd.Conversion.Pdf`）：使用
+  **PdfPig 0.1.15**（Apache-2.0，纯托管）解析 PDF，再用 `BareOFDDoc` 直接构造
+  `PageObj`/`Content`/`CT_Layer` 写入 OFD，不经过排版引擎（PDF 已完成排版，不需要重排）。
+- 页面尺寸取 `MediaBox` 并换算为毫米；`/Rotate 90/180/270` 会交换页面宽高、把坐标映射到
+  旋转后的页面空间，并给文字设置对应的 `ReadDirection`。
+- 文字：取 `Page.Letters`，按字体名/字号/颜色/基线把相邻字母合成一个 `TextObject`，
+  每个字母写一个带精确 X/Y 的 `TextCode`（不依赖 DeltaX 语义，跨阅读器位置一致）；
+  不可见文字（`TextRenderingMode.Neither`）跳过。字体统一替换为内置字体并记
+  `PDF_IMPORT_FONT_SUBSTITUTED`（PDF 内嵌字体子集无法直接复用）。
+- 路径：重放 `Page.Operations` 中的路径算子（`m/l/c/v/y/re/h` 与 `f/f*/S/s/B/B*/b/b*`），
+  维护 `q/Q` 图形状态栈、`cm` 变换矩阵（`CTM_new = cm × CTM_old`）、线宽/线帽/线接/虚线
+  与灰度/RGB/CMYK 颜色，输出 `PathObject`；PdfPig 的 `PdfPath` 几何不公开，故走内容流。
+- 图片：`Page.GetImages()` 的 `BoundingBox` 换算为「单位边界 + 仿射 CTM」，保留旋转；
+  `TryGetPng` 失败（JPX 等）记 `PDF_IMPORT_IMAGE_FAILED`。
+- 限制：不解析 Form XObject 内的路径；裁剪区（`W`/`W*`）不实现，记
+  `PDF_IMPORT_CLIP_UNSUPPORTED`；文字/图片/路径的层叠顺序固定为路径→图片→文字；
+  旋转文字按水平文字输出（记 `PDF_IMPORT_TEXT_ORIENTATION_UNSUPPORTED`）；
+  加密 PDF 需提供 `Password`，否则以 `PDF_IMPORT_ENCRYPTED` 拒绝。
+
 ## 4. 修改 / 替换（能力对应，实现不同）
 
 | 上游实现 | 本项目实现 | 说明 |
@@ -218,8 +239,8 @@
 
 - **`ofdrw-converter`**：PDF→OFD、OFD→PDF/图片/HTML/SVG、字体解析与子集化。
   原“未纳入移植”的排除决策已于 2026-12-08 解除，按 `docs/ofdrw-net10-porting-plan.md` 的
-  P9 路线分阶段实施；截至 P9-F 已完成 Reader 通用图元遍历器、转换契约、OFD→SVG、
-  OFD→PNG/JPEG、OFD→PDF、纯文本/图片→OFD 与 JBIG2 解码，PDF→OFD 方向待 P9-G。
+  P9 路线分阶段实施；截至 P9-G 已完成 Reader 通用图元遍历器、转换契约、OFD→SVG、
+  OFD→PNG/JPEG、OFD→PDF、纯文本/图片/PDF→OFD 与 JBIG2 解码，仅 OFD→HTML 未移植。
   参考项目 `whynpc9/ofdrw.net`（MIT）仅用于能力契约与失败语义参考，不复制源码。
 - **`ofdrw-graphics2d`**：converter 专用的 `Graphics2D` 支撑；仍不移植。
   参考项目的 `OfdGraphics` 是自有绘图 API，不是 AWT `Graphics2D` 兼容层。

@@ -18,11 +18,14 @@
 | SkiaSharp.NativeAssets.Win32 | 3.119.0 | MIT（含 Skia 及其他原生依赖，见随包声明） | Windows 原生二进制 | `THIRD-PARTY-LICENSES/SkiaSharp-THIRD-PARTY-NOTICES.txt` |
 | JBig2Decoder.NETStandard | 1.5.2 | MIT（NuGet 元数据）；原始 JPedal 实现为 BSD-3-Clause | JBIG2 解码（`Ofd.Reader.Tools.ImageUtils.ReadJb2`） | `THIRD-PARTY-LICENSES/JBig2Decoder-LICENSE.txt` |
 | PDFsharp | 6.2.4 | MIT | OFD→PDF 矢量输出（`Ofd.Conversion.Pdf`） | `THIRD-PARTY-LICENSES/PDFsharp-LICENSE.txt` |
+| PdfPig | 0.1.15 | Apache License 2.0 | PDF→OFD 解析（`Ofd.Conversion.Pdf`） | `THIRD-PARTY-LICENSES/PdfPig-LICENSE.txt` |
 | Microsoft.Extensions.Logging.Abstractions | 8.0.3 | MIT | PDFsharp 依赖 | 见 NuGet 包内声明 |
 | System.Security.Cryptography.Pkcs | 8.0.1 | MIT | PDFsharp 依赖 | 见 NuGet 包内声明 |
 
 > PDFsharp 6.2.4 为 Core build（无 Windows GDI 依赖，原生 `net10.0` 目标），
 > 项目地址 <https://github.com/empira/PDFsharp>。它只用于写出 PDF，不承担 OFD 解析。
+> PdfPig 0.1.15 为纯托管 PDF 解析库（`net8.0` 目标可在 .NET 10 上运行），
+> 项目地址 <https://github.com/UglyToad/PdfPig>；其 NuGet 包对 `net8.0` 无额外依赖。
 
 > JBig2Decoder.NETStandard 为独立 .NET 移植（作者 nicholsab，项目地址
 > <https://github.com/nicholsab/JBig2Decoder.NETStandard>），无其他依赖。
@@ -78,6 +81,8 @@
 测试资源（Apache License 2.0），仅用于兼容性与结构对拍测试。
 `jbig2-example.jb2` 来自 JBig2Decoder.NETStandard 测试资源（MIT/BSD-3-Clause），
 仅用于 JBIG2 解码回归测试。
+`TestData/pdf/` 下的 `helloworld.pdf`、`chineseDir.pdf`、`path_unstd.pdf` 取自
+ofdrw-converter 测试资源（Apache License 2.0），仅用于 PDF→OFD 导入回归测试。
 样本中可能嵌入第三方字体或印章图片，对外再分发前请自行确认其权利状态。
 
 ## 商标
