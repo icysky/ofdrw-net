@@ -4,6 +4,7 @@ using Ofd.Layout;
 using Ofd.Layout.Element;
 using Ofd.Reader;
 using Ofd.Tests.Integration.FeatureMatrix;
+using SkiaSharp;
 using Xunit;
 
 namespace Ofd.Tests.Conversion;
@@ -313,6 +314,118 @@ public class PdfImportConversionTests : IDisposable
         graphics.TranslateTransform(60d, 80d);
         graphics.ScaleTransform(1.5d, 1.5d);
         graphics.DrawRectangle(PdfSharp.Drawing.XBrushes.Blue, 20d, 20d, 30d, 20d);
+        graphics.Restore();
+
+        document.Save(path);
+    }
+
+    [Theory]
+    [InlineData("ABCDEF+SimSun", "SimSun")]
+    [InlineData("Arial-BoldMT", "Arial")]
+    [InlineData("TimesNewRomanPSMT", "Times New Roman")]
+    [InlineData("Helvetica", "Helvetica")]
+    [InlineData("SimHei", "SimHei")]
+    [InlineData("GOJNNE+FangSong_GB2312", "FangSong")]
+    public void Resolve_family_strips_subset_prefix_and_style(string pdfFontName, string expected)
+    {
+        Assert.Equal(expected, PdfOfdImporter.ResolveFamily(pdfFontName));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("SomeUnknownFont")]
+    public void Resolve_family_falls_back_to_default(string? pdfFontName)
+    {
+        string family = PdfOfdImporter.ResolveFamily(pdfFontName);
+        Assert.False(string.IsNullOrWhiteSpace(family));
+    }
+
+    [Fact]
+    public void Convert_applies_clipping_to_paths()
+    {
+        string pdf = _workspace.PathOf("clip-path.pdf");
+        CreatePdfWithClippedRectangle(pdf);
+
+        string output = _workspace.PathOf("clip-path.ofd");
+        var result = _converter.Convert(pdf, output);
+
+        Assert.True(result.IsSuccess);
+
+        var paths = FeatureWorkspace.ReadPaths(output);
+        Assert.Single(paths);
+        Assert.NotEmpty(paths[0].GetClips().GetClips());
+
+        using var reader = new OFDReader(output);
+        using var page = new OfdToImageConverter().RenderPage(reader, 1, new OfdToImageOptions { Dpi = 96 });
+
+        // 裁剪区 20~40pt（≈7.1~14.1mm，96dpi 下 ≈27~53px），大矩形 20~120pt（≈27~160px）
+        AssertRed(page.Bitmap, 40, 40);
+        AssertWhite(page.Bitmap, 80, 80);
+    }
+
+    [Fact]
+    public void Convert_applies_clipping_to_images()
+    {
+        string png = _workspace.CreatePng("clip-image.png", 16, 16);
+        string pdf = _workspace.PathOf("clip-image.pdf");
+        CreatePdfWithClippedImage(pdf, png);
+
+        string output = _workspace.PathOf("clip-image.ofd");
+        var result = _converter.Convert(pdf, output);
+
+        Assert.True(result.IsSuccess);
+
+        var images = FeatureWorkspace.ReadImages(output);
+        Assert.Single(images);
+        Assert.NotEmpty(images[0].GetClips().GetClips());
+    }
+
+    private static void AssertRed(SKBitmap bitmap, int x, int y)
+    {
+        var pixel = bitmap.GetPixel(x, y);
+        Assert.True(pixel.Red > 180 && pixel.Green < 90 && pixel.Blue < 90,
+            $"({x},{y}) 期望红色，实际 {pixel}");
+    }
+
+    private static void AssertWhite(SKBitmap bitmap, int x, int y)
+    {
+        var pixel = bitmap.GetPixel(x, y);
+        Assert.True(pixel.Red > 240 && pixel.Green > 240 && pixel.Blue > 240,
+            $"({x},{y}) 期望白色，实际 {pixel}");
+    }
+
+    private static void CreatePdfWithClippedRectangle(string path)
+    {
+        using var document = new PdfSharp.Pdf.PdfDocument();
+        var page = document.AddPage();
+        page.Width = PdfSharp.Drawing.XUnit.FromMillimeter(210d);
+        page.Height = PdfSharp.Drawing.XUnit.FromMillimeter(297d);
+
+        using var graphics = PdfSharp.Drawing.XGraphics.FromPdfPage(page);
+
+        graphics.Save();
+        graphics.IntersectClip(new PdfSharp.Drawing.XRect(20d, 20d, 20d, 20d));
+        graphics.DrawRectangle(PdfSharp.Drawing.XBrushes.Red, 20d, 20d, 100d, 100d);
+        graphics.Restore();
+
+        document.Save(path);
+    }
+
+    private static void CreatePdfWithClippedImage(string path, string pngPath)
+    {
+        using var document = new PdfSharp.Pdf.PdfDocument();
+        var page = document.AddPage();
+        page.Width = PdfSharp.Drawing.XUnit.FromMillimeter(210d);
+        page.Height = PdfSharp.Drawing.XUnit.FromMillimeter(297d);
+
+        using var graphics = PdfSharp.Drawing.XGraphics.FromPdfPage(page);
+        using var stream = File.OpenRead(pngPath);
+        using var image = PdfSharp.Drawing.XImage.FromStream(stream);
+
+        graphics.Save();
+        graphics.IntersectClip(new PdfSharp.Drawing.XRect(20d, 20d, 20d, 20d));
+        graphics.DrawImage(image, 20d, 20d, 100d, 100d);
         graphics.Restore();
 
         document.Save(path);

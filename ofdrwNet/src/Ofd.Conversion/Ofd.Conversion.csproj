@@ -9,4 +9,7 @@
     <ProjectReference Include="..\Ofd.Reader\Ofd.Reader.csproj" />
     <ProjectReference Include="..\Ofd.Tool\Ofd.Tool.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ofd.Tests" />
+  </ItemGroup>
 </Project>

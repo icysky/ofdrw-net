@@ -27,6 +27,7 @@ using UglyToad.PdfPig.Graphics.Operations.ClippingPaths;
 using FontType = Ofd.Font.Font;
 using LayerType = Ofd.Core.BasicStructure.PageObj.Layer.Type;
 using OfdPage = Ofd.Core.BasicStructure.PageTree.Page;
+using PathArea = Ofd.Core.PageDescription.Clips.Area;
 using PdfPage = UglyToad.PdfPig.Content.Page;
 
 namespace Ofd.Conversion.Pdf;
@@ -148,9 +149,36 @@ internal sealed class PdfOfdImporter : IDisposable
     private readonly CancellationToken _cancellationToken;
     private readonly HashSet<string> _warned = new(StringComparer.Ordinal);
     private readonly FontType _font = FontType.GetDefault();
+    private readonly Dictionary<string, ST_RefID> _fontIds = new(StringComparer.Ordinal);
 
-    private ST_RefID? _fontId;
+    private static readonly string DefaultFamily =
+        FontType.GetDefault().GetFamilyName() ?? FontType.GetDefault().GetName() ?? "宋体";
+
+    private static readonly Dictionary<string, string> LatinFamilies = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Arial"] = "Arial",
+        ["ArialMT"] = "Arial",
+        ["ArialNarrow"] = "Arial Narrow",
+        ["Helvetica"] = "Helvetica",
+        ["Times"] = "Times New Roman",
+        ["TimesNewRoman"] = "Times New Roman",
+        ["TimesNewRomanPSMT"] = "Times New Roman",
+        ["Courier"] = "Courier New",
+        ["CourierNew"] = "Courier New",
+        ["Calibri"] = "Calibri",
+        ["Cambria"] = "Cambria",
+        ["Verdana"] = "Verdana",
+        ["Tahoma"] = "Tahoma",
+        ["Georgia"] = "Georgia",
+        ["FangSong"] = "FangSong",
+        ["FangSong_GB2312"] = "FangSong",
+        ["SimSun_GB2312"] = "SimSun",
+        ["Symbol"] = "Symbol",
+        ["Wingdings"] = "Wingdings",
+    };
+
     private int _imageIndex;
+    private readonly List<ImagePlacement> _imagePlacements = new();
 
     public PdfOfdImporter(
         string outputPath,
@@ -415,13 +443,19 @@ internal sealed class PdfOfdImporter : IDisposable
                         $"第 {pageNumber} 页使用非灰度/RGB/CMYK 颜色空间，已按默认颜色输出");
                     break;
 
-                case ModifyClippingByNonZeroWindingIntersect or ModifyClippingByEvenOddIntersect:
-                    Warn(
-                        ConversionDiagnosticCodes.PdfImportClipUnsupported,
-                        $"第 {pageNumber} 页存在裁剪区，当前按未裁剪输出");
+                case ModifyClippingByNonZeroWindingIntersect:
+                case ModifyClippingByEvenOddIntersect:
+                    if (hasSubpath)
+                    {
+                        state.Clips.Add(new ClipEntry(
+                            data.Clone(),
+                            operation is ModifyClippingByEvenOddIntersect));
+                    }
+
                     break;
 
                 case InvokeNamedXObject:
+                    RecordImagePlacement(state);
                     break;
 
                 default:
@@ -446,6 +480,9 @@ internal sealed class PdfOfdImporter : IDisposable
         path.SetAbbreviatedData(data.Clone());
         path.SetBoundary(0, 0, mapper.Width, mapper.Height);
         path.SetRule(evenOdd ? Rule.Even_Odd : Rule.NonZero);
+
+        var clips = BuildClips(state.Clips, mapper);
+        if (clips != null) path.SetClips(clips);
 
         if (fill)
         {
@@ -520,6 +557,14 @@ internal sealed class PdfOfdImporter : IDisposable
                 p3.Y - p0.Y,
                 p0.X,
                 p0.Y));
+
+            var placement = TakePlacement(bounds);
+            if (placement != null)
+            {
+                var clips = BuildClips(placement.Clips, mapper);
+                if (clips != null) img.SetClips(clips);
+            }
+
             layer.AddPageBlock(img);
         }
     }
@@ -535,6 +580,14 @@ internal sealed class PdfOfdImporter : IDisposable
 
             if (string.IsNullOrEmpty(letter.Value)) continue;
             if (letter.RenderingMode is TextRenderingMode.Neither or TextRenderingMode.NeitherClip) continue;
+
+            if (letter.RenderingMode is TextRenderingMode.FillClip or TextRenderingMode.StrokeClip
+                or TextRenderingMode.FillThenStrokeClip)
+            {
+                Warn(
+                    ConversionDiagnosticCodes.PdfImportClipUnsupported,
+                    $"第 {pageNumber} 页存在文字裁剪，当前未应用");
+            }
 
             if (letter.RenderingMode is TextRenderingMode.Stroke or TextRenderingMode.StrokeClip)
             {
@@ -574,9 +627,11 @@ internal sealed class PdfOfdImporter : IDisposable
     {
         if (run.Count == 0) return;
 
+        var family = ResolveFamily(run[0].FontName);
+
         var text = new TextObject(new ST_ID(_doc.MaxUnitID.IncrementAndGet()));
         text.SetBoundary(0, 0, mapper.Width, mapper.Height);
-        text.SetFont(GetFontId());
+        text.SetFont(GetFontId(family));
         text.SetSize(run[0].PointSize * MillimetersPerPoint);
         text.SetFill(true);
         text.SetFillColor(CT_Color.Rgb(ToChannels(ToRgb(GetFillColor(run[0])))));
@@ -597,17 +652,54 @@ internal sealed class PdfOfdImporter : IDisposable
         {
             Warn(
                 ConversionDiagnosticCodes.PdfImportFontSubstituted,
-                $"字体 {fontName} 已替换为内置字体");
+                $"字体 {fontName} 已替换为 {family}");
         }
     }
 
-    private ST_RefID GetFontId()
+    private ST_RefID GetFontId(string family)
     {
-        if (_fontId != null) return _fontId;
+        if (_fontIds.TryGetValue(family, out var cached)) return cached;
 
-        var font = _doc.Prm.AddFontRet(_font);
-        _fontId = new ST_RefID(font.GetObjID()!);
-        return _fontId;
+        var font = string.Equals(family, DefaultFamily, StringComparison.Ordinal)
+            ? _font
+            : new FontType(family, family);
+
+        var id = new ST_RefID(_doc.Prm.AddFontRet(font).GetObjID()!);
+        _fontIds[family] = id;
+        return id;
+    }
+
+    /// <summary>把 PDF 字体名映射为 OFD 字族：先去子集前缀与样式后缀，再查别名表与常见西文字体表。</summary>
+    internal static string ResolveFamily(string? pdfFontName)
+    {
+        if (string.IsNullOrWhiteSpace(pdfFontName)) return DefaultFamily;
+
+        string name = pdfFontName.Trim();
+
+        // 子集前缀形如 "ABCDEF+SimSun"
+        int plus = name.IndexOf('+');
+        if (plus is > 0 and <= 6) name = name[(plus + 1)..];
+
+        string? resolved = LookupFamily(name);
+        if (resolved != null) return resolved;
+
+        // 样式后缀形如 "Arial-BoldMT" / "SimSun,Italic"
+        int cut = name.IndexOfAny(new[] { '-', ',' });
+        if (cut > 0)
+        {
+            resolved = LookupFamily(name[..cut]);
+            if (resolved != null) return resolved;
+        }
+
+        return DefaultFamily;
+    }
+
+    private static string? LookupFamily(string name)
+    {
+        if (LatinFamilies.TryGetValue(name, out string? latin)) return latin;
+
+        var candidates = Ofd.Font.FontAliases.Candidates(name);
+        return candidates.Count > 0 ? candidates[0] : null;
     }
 
     private static IColor GetFillColor(Letter letter) =>
@@ -661,6 +753,63 @@ internal sealed class PdfOfdImporter : IDisposable
             _ => LineJoinType.Miter,
         };
 
+    /// <summary>把 PDF 裁剪路径转换为 OFD Clips（多个裁剪区按交集处理）。</summary>
+    private Clips? BuildClips(List<ClipEntry> entries, PageMapper mapper)
+    {
+        if (entries.Count == 0) return null;
+
+        var clips = new Clips();
+        foreach (var entry in entries)
+        {
+            var clipPath = new CT_Path()
+                .SetAbbreviatedData(entry.Data.Clone())
+                .SetFill(true)
+                .SetRule(entry.EvenOdd ? Rule.Even_Odd : Rule.NonZero)
+                .SetBoundary(0, 0, mapper.Width, mapper.Height);
+
+            var area = new PathArea().SetClipObj(clipPath);
+            clips.AddClip(new CT_Clip().AddArea(area));
+        }
+
+        return clips;
+    }
+
+    /// <summary>记录 `Do` 调用时图片占据的页面矩形与当时的裁剪区，供图片导入时匹配。</summary>
+    private void RecordImagePlacement(PathState state)
+    {
+        var (x0, y0) = state.Ctm.Apply(0d, 0d);
+        var (x1, y1) = state.Ctm.Apply(1d, 0d);
+        var (x2, y2) = state.Ctm.Apply(1d, 1d);
+        var (x3, y3) = state.Ctm.Apply(0d, 1d);
+
+        double left = Math.Min(Math.Min(x0, x1), Math.Min(x2, x3));
+        double right = Math.Max(Math.Max(x0, x1), Math.Max(x2, x3));
+        double bottom = Math.Min(Math.Min(y0, y1), Math.Min(y2, y3));
+        double top = Math.Max(Math.Max(y0, y1), Math.Max(y2, y3));
+
+        _imagePlacements.Add(new ImagePlacement(
+            new PdfRectangle(left, bottom, right, top),
+            new List<ClipEntry>(state.Clips)));
+    }
+
+    /// <summary>按包围盒匹配 `Do` 记录；匹配不到时返回 null（图片照常输出，只是不带裁剪）。</summary>
+    private ImagePlacement? TakePlacement(PdfRectangle bounds)
+    {
+        for (int i = 0; i < _imagePlacements.Count; i++)
+        {
+            var placement = _imagePlacements[i];
+            if (Math.Abs(placement.Bounds.Left - bounds.Left) > 1d) continue;
+            if (Math.Abs(placement.Bounds.Right - bounds.Right) > 1d) continue;
+            if (Math.Abs(placement.Bounds.Bottom - bounds.Bottom) > 1d) continue;
+            if (Math.Abs(placement.Bounds.Top - bounds.Top) > 1d) continue;
+
+            _imagePlacements.RemoveAt(i);
+            return placement;
+        }
+
+        return null;
+    }
+
     private void Unsupported(string code, string message) => Warn(code, message, unsupported: true);
 
     private void Warn(string code, string message, bool unsupported = false)
@@ -683,6 +832,7 @@ internal sealed class PdfOfdImporter : IDisposable
         public LineDashPattern? Dash;
         public double[] FillColor = { 0d, 0d, 0d };
         public double[] StrokeColor = { 0d, 0d, 0d };
+        public List<ClipEntry> Clips = new();
 
         public PathState Clone() => new()
         {
@@ -694,8 +844,15 @@ internal sealed class PdfOfdImporter : IDisposable
             Dash = Dash,
             FillColor = FillColor,
             StrokeColor = StrokeColor,
+            Clips = new List<ClipEntry>(Clips),
         };
     }
+
+    /// <summary>一条 PDF 裁剪路径（坐标已映射到 OFD 页面空间）。</summary>
+    private readonly record struct ClipEntry(AbbreviatedData Data, bool EvenOdd);
+
+    /// <summary>`Do` 调用记录的图片放置：PDF 页面空间包围盒 + 当时的裁剪区。</summary>
+    private sealed record ImagePlacement(PdfRectangle Bounds, List<ClipEntry> Clips);
 
     /// <summary>PDF 页面空间（点，y 向上）→ OFD 页面空间（毫米，y 向下）。</summary>
     private readonly struct PageMapper
