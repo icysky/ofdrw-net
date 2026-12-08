@@ -36,6 +36,18 @@ public static class ConversionDiagnosticCodes
     public const string OutputDirectoryMissing = "OUTPUT_DIRECTORY_MISSING";
     public const string Cancelled = "CANCELLED";
     public const string UnsupportedInput = "UNSUPPORTED_INPUT";
+    public const string PageOutOfRange = "PAGE_OUT_OF_RANGE";
+    public const string SvgUnsupportedElement = "SVG_UNSUPPORTED_ELEMENT";
+    public const string SvgUnsupportedClip = "SVG_UNSUPPORTED_CLIP";
+    public const string SvgFontNotEmbedded = "SVG_FONT_NOT_EMBEDDED";
+    public const string SvgFontMissing = "SVG_FONT_MISSING";
+    public const string SvgImageMissing = "SVG_IMAGE_MISSING";
+    public const string SvgImageNotEmbedded = "SVG_IMAGE_NOT_EMBEDDED";
+    public const string SvgImageMaskUnsupported = "SVG_IMAGE_MASK_UNSUPPORTED";
+    public const string SvgPathUnsupported = "SVG_PATH_UNSUPPORTED";
+    public const string SvgColorUnsupported = "SVG_COLOR_UNSUPPORTED";
+    public const string SvgHScaleUnsupported = "SVG_HSCALE_UNSUPPORTED";
+    public const string SvgTextDirectionUnsupported = "SVG_TEXT_DIRECTION_UNSUPPORTED";
 }
 
 /// <summary>转换异常基类；<see cref="Code"/> 为稳定诊断码。</summary>
