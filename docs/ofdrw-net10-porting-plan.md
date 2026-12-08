@@ -11,7 +11,7 @@ OFD 生成、解析、内容编辑、签章/验签（SES v1 / v4 / v5、GB/T 352
 ### 转换能力（2026-12-08 解除排除，分阶段实施）
 - 原排除项 `ofdrw-converter`、`ofdrw-graphics2d` 与 PDF/SVG 转换已由用户解除限制，按 P9 路线分阶段推进。
 - 不直接移植 Java converter/graphics2d；优先复用现有 `Ofd.Core/Pkg/Reader/Layout` 模型，新增能力默认不改变旧行为。
-- 仍不包含 fontbox TTF 直译、JBIG2 解码与 PDF 渲染引擎；后续如需要，单独立项并先做依赖与许可审查。
+- 仍不包含 fontbox TTF 直译与 PDF 渲染引擎；JBIG2 已通过 `JBig2Decoder.NETStandard 1.5.2`（MIT/BSD-3-Clause）支持，后续如扩展其他格式单独立项并先做依赖与许可审查。
 - 参考项目评估见 P8，阶段状态与验收见 P9。
 
 ### 包含模块（Java 行数 → .NET 工程）
@@ -42,7 +42,7 @@ OFD 生成、解析、内容编辑、签章/验签（SES v1 / v4 / v5、GB/T 352
 | ZIP | `System.IO.Compression` | entry 名 UTF-8、固定时间戳策略 |
 | P12/证书 | 全走 BC `Pkcs12Store` | SM2 证书算法 OID `X509Certificate2` 无法识别，避免双栈 |
 
-第三方依赖仅 BC 与 SkiaSharp，均 MIT 类许可。
+第三方依赖为 BC、SkiaSharp 与 JBig2Decoder.NETStandard，均 MIT 类许可（后者含 BSD-3-Clause 原始实现）。
 
 ## 3. 关键架构决策
 
@@ -168,7 +168,7 @@ P2-C 限制：Table 输出绝对定位虚拟页，需通过 `OFDDoc.AddVPage` �
 | P9-A | Reader 通用图元遍历器 | 已完成（502/502） | `PageContentWalker` 覆盖 Text/Path/Image/嵌套页块/模板顺序与 CTM 累积；既有 498 项无回归 |
 | P9-B | 转换契约与预算骨架 | 已完成（511/511） | 选项/结果、输入预算、取消、原子写出、明确拒绝；不产出转换文件 |
 | P9-C | OFD→SVG | 已完成（541/541） | 单页自包含 SVG；字体/图片内嵌或明确拒绝；不静默丢图元 |
-| P9-D | 纯文本 / 图片→OFD | 待开始 | 复用 `OFDDoc`；图片一图一页；JBIG2 明确拒绝 |
+| P9-D | 纯文本 / 图片→OFD | 已完成（549/549） | 复用 `OFDDoc`；图片一图一页；JBIG2 解码支持 |
 | P9-E | OFD→PNG/JPEG | 待开始 | SkiaSharp 直接栅格化；不新增原生 PDF 依赖 |
 | P9-F | OFD→PDF | 待开始 | PdfSharpCore；文本/路径/图片/裁剪；CGTransform 仅受限 profile |
 | P9-G | PDF→OFD | 待开始 | 双层或受限矢量；PDFium/PdfPig；转换后签名失效需重签 |
@@ -181,7 +181,9 @@ P2-C 限制：Table 输出绝对定位虚拟页，需通过 `OFDDoc.AddVPage` �
 - P9-A 已提供 `PageContentWalker`/`PageGraphicItem`，`CompositeObject` 作为叶子返回，其 ResourceID 内容由后续阶段解析。
 - 功能矩阵测试位于 `tests/Ofd.Tests/Integration/FeatureMatrix`：新增能力应同时补单功能隔离用例与混合流水线用例。
 
-P9-C 限制：仅单页；`CompositeObject`、文字裁剪、TTC 字体、未知图片格式与不支持的路径操作符会记录警告并跳过，`FailOnUnsupported=true` 时中止；颜色目前支持灰度/RGB，索引色与 CMYK 明确警告；字体和图片默认内嵌为 data URI。
+P9-C 限制：仅单页；`CompositeObject`、文字裁剪、TTC 字体、TIFF/JPEG2000 图片与不支持的路径操作符会记录警告并跳过，`FailOnUnsupported=true` 时中止；颜色目前支持灰度/RGB，索引色与 CMYK 明确警告；字体和图片默认内嵌为 data URI，JBIG2 会解码后转为 PNG 内嵌。
+
+P9-D 限制：文本仅接受严格 UTF-8；图片一图一页，默认等比缩放到版心并居中；JBIG2 依赖 `JBig2Decoder.NETStandard 1.5.2`（MIT/BSD-3-Clause，无其他依赖），仅解码第一页二值图；不支持 JPEG2000/TIFF 等未接入的格式。
 
 ## 5. 残余风险登记
 

@@ -6,11 +6,11 @@
 > [PORTING-NOTES.md](PORTING-NOTES.md)；许可与第三方声明见 [LICENSE](LICENSE)、[NOTICE](NOTICE)。
 
 - **类级 1:1 移植**：Java 侧 454 个类全部对应实现（`pkg` 中 3 个 DOM 工具类按等价能力合并）
-- **测试**：541 个测试（单元 + 端到端 + 功能矩阵 + 结构签名 golden + Java 对拍）
+- **测试**：549 个测试（单元 + 端到端 + 功能矩阵 + 结构签名 golden + Java 对拍）
   > 其中 2 个排版测试（`OpticalKerningTests`、`CanvasFontParsingTests`）需要自备仿宋字体；
   > 公开仓库不包含该字体，未放置字体时这两个测试会失败，见
   > [src/Ofd.Font/Assets/FangSong/README.md](src/Ofd.Font/Assets/FangSong/README.md)。
-- **无 Java 运行时依赖**：加解密、签名、字体度量、图像处理均使用 .NET 生态（BouncyCastle / SkiaSharp）
+- **无 Java 运行时依赖**：加解密、签名、字体度量、图像处理均使用 .NET 生态（BouncyCastle / SkiaSharp / JBig2Decoder.NETStandard）
 
 ## 模块
 
@@ -262,9 +262,26 @@ File.WriteAllText("page-1.svg", page.Svg);
 ```
 
 单页自包含：字体与图片默认内嵌为 data URI；文本保留 DeltaX/DeltaY 与阅读方向。
-`CompositeObject`、文字裁剪、TTC 字体、未知图片格式会记录警告并跳过；
+`CompositeObject`、文字裁剪、TTC 字体、TIFF/JPEG2000 图片会记录警告并跳过；
 `FailOnUnsupported = true` 时改为抛出 `ConversionRejectedException`。
 当前仅支持单页与灰度/RGB 颜色。
+
+### 8. 纯文本 / 图片→OFD
+
+```csharp
+using Ofd.Conversion;
+
+// 严格 UTF-8，按行生成段落
+new TextToOfdConverter().Convert("input.txt", "text.ofd");
+
+// 图片一图一页，等比缩放到版心并居中
+new ImageToOfdConverter().Convert("scan.png", "image.ofd",
+    imageOptions: new ImageToOfdOptions { FitToPage = true });
+```
+
+支持 PNG/JPEG/BMP/GIF/WebP 等 SkiaSharp 可解码格式；JBIG2 通过
+`JBig2Decoder.NETStandard 1.5.2`（MIT/BSD-3-Clause）解码，仅第一页二值图。
+空文本、非法 UTF-8、无法解码图片会抛出 `ConversionRejectedException`。
 
 ## 构建与测试
 
@@ -598,7 +615,7 @@ java -cp "<cp>;tools\javaprobe\classes" Probe validate tools\javaprobe\out\cs-se
 
 | 项 | 说明 |
 |---|---|
-| **JBIG2 解码** | SkiaSharp 不内置 JBIG2 解码器，`ImageUtils.ReadJb2` 抛 `NotSupportedException` |
+| **JBIG2 解码** | 通过 `JBig2Decoder.NETStandard 1.5.2` 解码；仅第一页二值图，TIFF/JPEG2000 未接入 |
 | **SES 电子签章深度解析** | `DLOFDReader`（旧版、已标注过时）不解析 STAMP 结构，签章注释返回空列表 |
 | **字体度量** | 默认优先自备仿宋；缺失时回退系统宋体。Noto Serif SC（OFL）随仓库分发；仿宋需自备 |
 | **仿宋的 ASCII 字宽** | 等宽 0.5em，字母（如 `M`）墨迹接近满格 → 数字后紧跟字母时视觉偏挤；可改用 Noto Serif SC，或开 `OpticalKerning`（仅画布文本） |
@@ -624,7 +641,8 @@ tools/Smoke/               最小控制台验证程序（不启动 testhost）
   （原始仓库：[GitHub](https://github.com/ofdrw/ofdrw)）。
   上游归属声明、修改说明（Apache-2.0 第 4 条）见 [NOTICE](NOTICE)。
 - 依赖组件与内置字体的许可证、版权声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)：
-  - BouncyCastle.Cryptography（MIT）、SkiaSharp（MIT）；
+  - BouncyCastle.Cryptography（MIT）、SkiaSharp（MIT）、
+    JBig2Decoder.NETStandard 1.5.2（MIT；原始 JPedal 实现为 BSD-3-Clause）；
   - Noto Serif SC（SIL OFL 1.1），许可证随字体存放于
     `src/Ofd.Font/Assets/NotoSerif/OFL.txt` 并复制到输出目录。
 - **商业字体提示**：`FangSong_GB2312.ttf`（Copyright GreatWall Computer Co. 1994）

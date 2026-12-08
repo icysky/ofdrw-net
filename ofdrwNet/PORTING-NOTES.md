@@ -154,6 +154,16 @@
   不支持的路径操作符；`FailOnUnsupported=true` 时以 `ConversionRejectedException` 中止。
 - 颜色支持灰度与 RGB；索引色、CMYK 及其他通道数记录警告并使用默认颜色。
 
+### 3.11 文本 / 图片→OFD 与 JBIG2（P9-D）
+
+- 新增 `TextToOfdConverter` / `TextToOfdOptions`：严格 UTF-8 输入，按行生成段落，
+  复用 `OFDDoc`、默认字体与可选嵌入字体；空文本、非法编码与字体缺失均明确拒绝。
+- 新增 `ImageToOfdConverter` / `ImageToOfdOptions`：一图一页，等比缩放并居中；
+  支持 SkiaSharp 可解码格式，以及 JBIG2（标准文件头或 `.jb2`/`.jbig2` 扩展名）。
+- JBIG2 解码使用 `JBig2Decoder.NETStandard` **1.5.2**（MIT/BSD-3-Clause，无其他依赖），
+  由 `Ofd.Reader.Tools.ImageUtils.ReadJb2` 统一封装；OFD→SVG 也会把包内 JBIG2 解码后
+  以 PNG data URI 内嵌。版本与许可见 `THIRD-PARTY-NOTICES.md`。
+
 ## 4. 修改 / 替换（能力对应，实现不同）
 
 | 上游实现 | 本项目实现 | 说明 |
@@ -162,7 +172,7 @@
 | `java.awt.Font` + `FontMetrics` | SkiaSharp 读取物理字体度量 | 物理字体 advance 宽度实测与 AWT 0 偏差；字体名解析/行高口径需适配 |
 | BouncyCastle Java（bcprov/bcpkix） | BouncyCastle.Cryptography 2.7.0 | SM2/SM3/SM4、X.509、PKCS#10/#12、CMS/GB/T 35275；ASN.1 结构逐字段移植 |
 | `java.util.zip` / commons-compress | `System.IO.Compression`（ZipArchive） | 容器读写 |
-| `javax.imageio` / AWT 图像 | SkiaSharp | PNG/JPEG/BMP 等；JBIG2 除外 |
+| `javax.imageio` / AWT 图像 | SkiaSharp；JBIG2 使用 JBig2Decoder.NETStandard 1.5.2 | PNG/JPEG/BMP 等由 SkiaSharp 解码；JBIG2 解码为二值 RGB 位图 |
 | `java.time` / `BigDecimal` / `DecimalFormat` | `DateTime`/`DateTimeOffset`、`decimal` + 自定义格式化 | `STBase.fmt` 等格式逐字节复刻（含 Java 的"怪"行为） |
 | Java 集合/迭代器/异常体系 | .NET 集合、LINQ、异常类型 | 语义对齐，不做逐方法照搬 |
 | Java 命名（camelCase） | C# 命名（PascalCase） | 公共 API 全量重命名 |
@@ -178,18 +188,18 @@
 
 - **`ofdrw-converter`**：PDF→OFD、OFD→PDF/图片/HTML/SVG、字体解析与子集化。
   原“未纳入移植”的排除决策已于 2026-12-08 解除，按 `docs/ofdrw-net10-porting-plan.md` 的
-  P9 路线分阶段实施；截至 P9-B 已完成 Reader 通用图元遍历器与转换契约骨架，尚未移植 Java converter。
-  参考项目 `whynpc9/ofdrw.net`（MIT）仅用于能力契约与失败语义参考，不复制源码、不引入其依赖。
+  P9 路线分阶段实施；截至 P9-D 已完成 Reader 通用图元遍历器、转换契约、OFD→SVG、
+  纯文本/图片→OFD 与 JBIG2 解码，尚未移植 Java converter 的 PDF 方向。
+  参考项目 `whynpc9/ofdrw.net`（MIT）仅用于能力契约与失败语义参考，不复制源码。
 - **`ofdrw-graphics2d`**：converter 专用的 `Graphics2D` 支撑；仍不移植。
   参考项目的 `OfdGraphics` 是自有绘图 API，不是 AWT `Graphics2D` 兼容层。
 - **`ofdrw-full`**：仅聚合依赖，无代码。
 - **`ofdrw-gv`**：仅 `GlobalVar`，已并入 `Ofd.Pkg`。
 
-连带不包含：fontbox TTF 解析器（5.4k 行）、JBIG2 解码、PDF 渲染引擎。
+连带不包含：fontbox TTF 解析器（5.4k 行）、PDF 渲染引擎。
 
 ### 5.2 功能级移除
 
-- **JBIG2 解码**：`ImageUtils.ReadJb2` 抛 `NotSupportedException`（SkiaSharp 不提供 JBIG2）。
 - **早期 Python 子集实验**：因数科等阅读器对未保留 glyph id 的 Noto 子集渲染异常，
   已回退为完整字体/系统字体；该结论不适用于当前 `Ofd.Font.Subset`（保留 GID 及
   `cmap/hmtx` 等表）。生成侧可通过 `EnableFontSubsetting()` 显式启用，失败保留原字体。
