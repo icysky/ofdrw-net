@@ -482,6 +482,31 @@ public class PdfImportConversionTests : IDisposable
         Assert.NotEmpty(images[0].GetClips().GetClips());
     }
 
+    [Fact]
+    public void Convert_imports_jpeg_image_passthrough()
+    {
+        string jpeg = _workspace.PathOf("import-jpeg.jpg");
+        using (var bitmap = new SKBitmap(24, 16))
+        {
+            using (var canvas = new SKCanvas(bitmap)) canvas.Clear(new SKColor(10, 120, 220));
+            using var image = SKImage.FromBitmap(bitmap);
+            using var data = image.Encode(SKEncodedImageFormat.Jpeg, 90);
+            using var stream = File.Create(jpeg);
+            data.SaveTo(stream);
+        }
+
+        string pdf = _workspace.PathOf("import-jpeg.pdf");
+        CreatePdfWithImage(pdf, jpeg, 20d, 20d, 40d, 30d);
+
+        string output = _workspace.PathOf("import-jpeg.ofd");
+        var result = _converter.Convert(pdf, output);
+
+        Assert.True(result.IsSuccess);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == ConversionDiagnosticCodes.PdfImportImageFailed);
+        Assert.Single(FeatureWorkspace.ReadImages(output));
+        Assert.Contains(FeatureWorkspace.ZipEntryNames(output), name => name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static void AssertRed(SKBitmap bitmap, int x, int y)
     {
         var pixel = bitmap.GetPixel(x, y);

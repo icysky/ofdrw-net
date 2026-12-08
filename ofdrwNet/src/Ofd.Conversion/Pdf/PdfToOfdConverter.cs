@@ -12,6 +12,7 @@ using Ofd.Core.PageDescription.DrawParam;
 using Ofd.Core.Text;
 using Ofd.Core.Text.Text;
 using Ofd.Tool.Merge;
+using SkiaSharp;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
@@ -525,7 +526,7 @@ internal sealed class PdfOfdImporter : IDisposable
             var bounds = image.BoundingBox;
             if (bounds.Width <= 0d || bounds.Height <= 0d) continue;
 
-            if (!image.TryGetPng(out byte[]? png) || png == null)
+            if (!TryGetImageBytes(image, out byte[]? data, out string extension))
             {
                 Unsupported(
                     ConversionDiagnosticCodes.PdfImportImageFailed,
@@ -533,8 +534,8 @@ internal sealed class PdfOfdImporter : IDisposable
                 continue;
             }
 
-            string path = Path.Combine(_workDirectory, $"pdf-image-{_imageIndex++}.png");
-            File.WriteAllBytes(path, png);
+            string path = Path.Combine(_workDirectory, $"pdf-image-{_imageIndex++}{extension}");
+            File.WriteAllBytes(path, data!);
 
             ST_ID? resourceId = _doc.Prm.AddImage(path);
             if (resourceId == null)
@@ -792,6 +793,62 @@ internal sealed class PdfOfdImporter : IDisposable
             LineJoinStyle.Bevel => LineJoinType.Bevel,
             _ => LineJoinType.Miter,
         };
+
+    /// <summary>
+    /// 取图片字节：优先 PdfPig 转好的 PNG；DCTDecode 等格式 `TryGetPng` 会失败，
+    /// 此时直接用原始字节（JPEG/PNG 原样保留，其他格式用 SkiaSharp 解码后转 PNG）。
+    /// </summary>
+    private static bool TryGetImageBytes(IPdfImage image, out byte[]? data, out string extension)
+    {
+        data = null;
+        extension = ".png";
+
+        if (image.TryGetPng(out byte[]? png) && png is { Length: > 0 })
+        {
+            data = png;
+            return true;
+        }
+
+        byte[] raw = image.RawMemory.ToArray();
+        if (raw.Length == 0) return false;
+
+        if (IsJpeg(raw))
+        {
+            data = raw;
+            extension = ".jpg";
+            return true;
+        }
+
+        if (IsPng(raw))
+        {
+            data = raw;
+            return true;
+        }
+
+        try
+        {
+            using var bitmap = SKBitmap.Decode(raw);
+            if (bitmap == null) return false;
+
+            using var encoded = SKImage.FromBitmap(bitmap).Encode(SKEncodedImageFormat.Png, 100);
+            data = encoded.ToArray();
+            return data.Length > 0;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsJpeg(byte[] bytes) =>
+        bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+
+    private static bool IsPng(byte[] bytes) =>
+        bytes.Length >= 8
+        && bytes[0] == 0x89
+        && bytes[1] == (byte)'P'
+        && bytes[2] == (byte)'N'
+        && bytes[3] == (byte)'G';
 
     /// <summary>把 PDF 裁剪路径转换为 OFD Clips（多个裁剪区按交集处理）。</summary>
     private Clips? BuildClips(List<ClipEntry> entries, PageMapper mapper)
