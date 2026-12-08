@@ -214,7 +214,9 @@
 - 裁剪：`W`/`W*` 把当前路径记入图形状态，后续路径按 `Clips`（多个 Clip 取交集）附加；
   图片在 `Do` 处记录包围盒与当时的裁剪，导入时按包围盒匹配回图片并附加同一裁剪。
 - 图片：`Page.GetImages()` 的 `BoundingBox` 换算为「单位边界 + 仿射 CTM」，保留旋转；
-  `TryGetPng` 失败（JPX 等）记 `PDF_IMPORT_IMAGE_FAILED`。
+  字节优先取 PdfPig 转好的 PNG，`DCTDecode`（JPEG）等 `TryGetPng` 失败时改用
+  `RawMemory`：JPEG/PNG 原样写入资源（OFD 支持 JPEG，扫描件不必重编码），
+  其他格式用 SkiaSharp 解码后转 PNG；JPX/JPEG2000 等无法解码的记 `PDF_IMPORT_IMAGE_FAILED`。
 - 限制：不解析 Form XObject 内的路径；文字裁剪（`TextRenderingMode.*Clip`）未应用
   （记 `PDF_IMPORT_CLIP_UNSUPPORTED`）；文字/图片/路径的层叠顺序固定为路径→图片→文字；
   斜向（非 90° 整数倍）文字按最近的轴向输出（记 `PDF_IMPORT_TEXT_ORIENTATION_UNSUPPORTED`）；
