@@ -203,15 +203,18 @@
   旋转后的页面空间，并给文字设置对应的 `ReadDirection`。
 - 文字：取 `Page.Letters`，按字体名/字号/颜色/基线把相邻字母合成一个 `TextObject`，
   每个字母写一个带精确 X/Y 的 `TextCode`（不依赖 DeltaX 语义，跨阅读器位置一致）；
-  不可见文字（`TextRenderingMode.Neither`）跳过。字体统一替换为内置字体并记
-  `PDF_IMPORT_FONT_SUBSTITUTED`（PDF 内嵌字体子集无法直接复用）。
+  不可见文字（`TextRenderingMode.Neither`）跳过。字体族按「去子集前缀 `ABCDEF+` →
+  去 `-Bold`/`,Italic` 样式后缀 → 常见西文字体表 → `Ofd.Font.FontAliases` → 内置默认字体」
+  解析，PDF 内嵌字体子集无法直接复用，仍记 `PDF_IMPORT_FONT_SUBSTITUTED`。
 - 路径：重放 `Page.Operations` 中的路径算子（`m/l/c/v/y/re/h` 与 `f/f*/S/s/B/B*/b/b*`），
   维护 `q/Q` 图形状态栈、`cm` 变换矩阵（`CTM_new = cm × CTM_old`）、线宽/线帽/线接/虚线
   与灰度/RGB/CMYK 颜色，输出 `PathObject`；PdfPig 的 `PdfPath` 几何不公开，故走内容流。
+- 裁剪：`W`/`W*` 把当前路径记入图形状态，后续路径按 `Clips`（多个 Clip 取交集）附加；
+  图片在 `Do` 处记录包围盒与当时的裁剪，导入时按包围盒匹配回图片并附加同一裁剪。
 - 图片：`Page.GetImages()` 的 `BoundingBox` 换算为「单位边界 + 仿射 CTM」，保留旋转；
   `TryGetPng` 失败（JPX 等）记 `PDF_IMPORT_IMAGE_FAILED`。
-- 限制：不解析 Form XObject 内的路径；裁剪区（`W`/`W*`）不实现，记
-  `PDF_IMPORT_CLIP_UNSUPPORTED`；文字/图片/路径的层叠顺序固定为路径→图片→文字；
+- 限制：不解析 Form XObject 内的路径；文字裁剪（`TextRenderingMode.*Clip`）未应用
+  （记 `PDF_IMPORT_CLIP_UNSUPPORTED`）；文字/图片/路径的层叠顺序固定为路径→图片→文字；
   旋转文字按水平文字输出（记 `PDF_IMPORT_TEXT_ORIENTATION_UNSUPPORTED`）；
   加密 PDF 需提供 `Password`，否则以 `PDF_IMPORT_ENCRYPTED` 拒绝。
 

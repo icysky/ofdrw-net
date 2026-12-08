@@ -341,9 +341,9 @@ new PdfToOfdConverter().Convert("locked.pdf", "out.ofd",
 ```
 
 基于 **PdfPig 0.1.15**（Apache-2.0，纯托管）解析：页面尺寸与 `/Rotate` 保留，文字按字母
-逐字写入精确坐标，路径由内容流算子重放（含 `cm` 变换、线型与灰度/RGB/CMYK 颜色），
-图片按放置矩形换算为仿射矩阵。字体统一替换为内置字体并记录
-`PDF_IMPORT_FONT_SUBSTITUTED`；裁剪区、Form XObject 内路径与旋转文字尚未实现，
+逐字写入精确坐标，路径由内容流算子重放（含 `cm` 变换、线型、灰度/RGB/CMYK 颜色与裁剪区），
+图片按放置矩形换算为仿射矩阵并继承裁剪。字体族按字体名映射到系统字族并记录
+`PDF_IMPORT_FONT_SUBSTITUTED`；Form XObject 内路径、文字裁剪与旋转文字尚未实现，
 `FailOnUnsupported = true` 时对无法可靠表达的图元抛出 `ConversionRejectedException`。
 
 ## 构建与测试
