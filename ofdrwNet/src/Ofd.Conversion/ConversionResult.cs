@@ -59,6 +59,16 @@ public static class ConversionDiagnosticCodes
     public const string RasterImageMissing = "RASTER_IMAGE_MISSING";
     public const string RasterFontMissing = "RASTER_FONT_MISSING";
     public const string RasterColorUnsupported = "RASTER_COLOR_UNSUPPORTED";
+    public const string PdfUnsupportedElement = "PDF_UNSUPPORTED_ELEMENT";
+    public const string PdfUnsupportedClip = "PDF_UNSUPPORTED_CLIP";
+    public const string PdfTextStrokeUnsupported = "PDF_TEXT_STROKE_UNSUPPORTED";
+    public const string PdfImageMissing = "PDF_IMAGE_MISSING";
+    public const string PdfFontMissing = "PDF_FONT_MISSING";
+    public const string PdfFontNotEmbedded = "PDF_FONT_NOT_EMBEDDED";
+    public const string PdfFontEmbedFailed = "PDF_FONT_EMBED_FAILED";
+    public const string PdfFontSubstituted = "PDF_FONT_SUBSTITUTED";
+    public const string PdfColorUnsupported = "PDF_COLOR_UNSUPPORTED";
+    public const string PdfAlphaUnsupported = "PDF_ALPHA_UNSUPPORTED";
 }
 
 /// <summary>转换异常基类；<see cref="Code"/> 为稳定诊断码。</summary>
