@@ -112,6 +112,35 @@ public class CanvasFontAndMeasureTests : IDisposable
     }
 
     [Fact]
+    public void Ascii_width_map_overrides_embedded_typeface_measure()
+    {
+        string? path = BuiltinFonts.NotoSerifPath();
+        Assert.NotNull(path);
+
+        var font = new Ofd.Font.Font("不存在的字体名", "不存在的字体族", path, null);
+        var setting = new FontSetting(5, font);
+
+        using var typeface = SKTypeface.FromFile(path);
+        using var skFont = new SKFont(typeface, 5);
+        double real = skFont.MeasureText("N");
+
+        // 无映射表：按字体文件实测（比例字体的 N 明显宽于 0.5em）
+        Assert.Equal(real, setting.CharWidth('N'), 3);
+        Assert.True(setting.CharWidth('N') > 5 * 0.6, "比例字体的大写 N 应明显宽于 0.6em");
+
+        // 设置映射表后：测量改为查表，不再看字体文件——这正是「自造宽度表导致字间重叠」的根因
+        var mapped = new Ofd.Font.Font("不存在的字体名", "不存在的字体族", path, null);
+        var idempotent = new double[95];
+        Array.Fill(idempotent, 0.5);
+        mapped.SetPrintableAsciiWidthMap(idempotent);
+
+        var mappedSetting = new FontSetting(5, mapped);
+        Assert.Equal(2.5, mappedSetting.CharWidth('N'), 6);
+        Assert.Equal(5, mappedSetting.CharWidth('中'), 6);
+        Assert.NotEqual(real, mappedSetting.CharWidth('N'), 3);
+    }
+
+    [Fact]
     public void Font_setting_clone_copies_letter_spacing()
     {
         var fs = FontSetting.GetInstance(9)

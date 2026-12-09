@@ -98,7 +98,15 @@ public class Font
         return txt is >= (char)32 and <= (char)126 ? 0.5 : 1;
     }
 
-    /// <summary>设置可打印字符宽度映射表。</summary>
+    /// <summary>
+    /// 设置可打印字符宽度映射表（索引 = 字符码 - 32，值 = 字宽的 em 比例）。
+    /// <para>
+    /// 注意：一旦设置，<see cref="Ofd.Layout.Element.Canvas.FontSetting"/> 的文字测量会**优先查表**，
+    /// 不再使用字体文件实测字宽（见 <c>FontSetting.Box</c> 的 <c>HasWidthMath()</c> 分支）。
+    /// 只有确实要与某个既有版式对齐时才设置；给带字体文件的字体设置与真实字形不符的表，
+    /// 会让逐字定位的文本出现字间重叠（比例字体的 ASCII 宽度并不可按 0.5em 估算）。
+    /// </para>
+    /// </summary>
     public Font SetPrintableAsciiWidthMap(double[]? map)
     {
         _printableAsciiWidthMap = map;
