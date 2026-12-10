@@ -37,6 +37,8 @@ public static class ConversionDiagnosticCodes
     public const string Cancelled = "CANCELLED";
     public const string UnsupportedInput = "UNSUPPORTED_INPUT";
     public const string PageOutOfRange = "PAGE_OUT_OF_RANGE";
+    public const string BatchPatternInvalid = "BATCH_PATTERN_INVALID";
+    public const string BatchOutputConflict = "BATCH_OUTPUT_CONFLICT";
     public const string SvgUnsupportedElement = "SVG_UNSUPPORTED_ELEMENT";
     public const string SvgUnsupportedClip = "SVG_UNSUPPORTED_CLIP";
     public const string SvgFontNotEmbedded = "SVG_FONT_NOT_EMBEDDED";

@@ -95,6 +95,78 @@ public sealed class OfdToSvgConverter
 
         return context.CreateResult(ConversionStatus.Succeeded, fullOutputPath, bytes.Length);
     }
+
+    /// <summary>
+    /// 批量转换指定页为多个 SVG 文件：页码 1 起，可乱序、可重复；null/空 = 全部页。
+    /// 返回结果顺序与输入的页码列表一致。
+    /// </summary>
+    public IReadOnlyList<ConversionResult> ConvertPages(
+        string inputPath,
+        IReadOnlyList<int>? pageNumbers,
+        string outputDirectory,
+        ConversionOptions? options = null,
+        OfdToSvgOptions? svgOptions = null,
+        BatchOutputOptions? batchOptions = null,
+        CancellationToken cancellationToken = default)
+    {
+        var conversionOptions = options ?? new ConversionOptions();
+        using var context = new ConversionContext(conversionOptions, cancellationToken);
+
+        context.ValidateInputFile(inputPath);
+
+        using var reader = new OFDReader(inputPath);
+        int pageCount = reader.GetNumberOfPages();
+        context.EnsurePageCount(pageCount);
+
+        int[] pages = PageBatch.Normalize(pageNumbers, pageCount);
+        context.EnsurePageCount(pages.Length);
+
+        string[] paths = PageBatch.PreparePaths(context, inputPath, outputDirectory, pages, batchOptions, ".svg");
+        var formatOptions = svgOptions ?? new OfdToSvgOptions();
+        var results = new List<ConversionResult>(pages.Length);
+
+        for (int i = 0; i < pages.Length; i++)
+        {
+            context.ThrowIfCancellationRequested();
+
+            var diagnostics = new List<ConversionDiagnostic>();
+            var builder = new SvgPageBuilder(reader, formatOptions, diagnostics, cancellationToken);
+            string svg = builder.Build(pages[i]);
+
+            if (formatOptions.FailOnUnsupported && builder.HasUnsupported)
+                throw new ConversionRejectedException(
+                    ConversionDiagnosticCodes.SvgUnsupportedElement,
+                    "存在无法可靠表达的图元，已按配置中止转换");
+
+            byte[] bytes = Encoding.UTF8.GetBytes(svg);
+            context.EnsureOutputBytes(bytes.Length);
+            AtomicFileWriter.Write(
+                paths[i],
+                stream => stream.Write(bytes, 0, bytes.Length),
+                conversionOptions.Overwrite);
+
+            results.Add(new ConversionResult
+            {
+                Status = ConversionStatus.Succeeded,
+                OutputPath = paths[i],
+                OutputBytes = bytes.Length,
+                Elapsed = context.Elapsed,
+                Diagnostics = diagnostics.ToArray(),
+            });
+        }
+
+        return results;
+    }
+
+    /// <summary>整份 OFD 的每一页输出一个 SVG 文件。</summary>
+    public IReadOnlyList<ConversionResult> ConvertAll(
+        string inputPath,
+        string outputDirectory,
+        ConversionOptions? options = null,
+        OfdToSvgOptions? svgOptions = null,
+        BatchOutputOptions? batchOptions = null,
+        CancellationToken cancellationToken = default) =>
+        ConvertPages(inputPath, null, outputDirectory, options, svgOptions, batchOptions, cancellationToken);
 }
 
 /// <summary>单页 SVG 构建器。</summary>

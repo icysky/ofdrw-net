@@ -44,6 +44,34 @@ public sealed class OfdToPdfConverter
         return Render(context, reader, pages, fullOutputPath, pdfOptions);
     }
 
+    /// <summary>
+    /// 按指定页码列表转换为**单个 PDF**（页码 1 起，可乱序、可重复；null/空 = 全部页）。
+    /// PDF 本身支持多页，因此不产生多个文件。
+    /// </summary>
+    public ConversionResult ConvertPages(
+        string inputPath,
+        string outputPath,
+        IReadOnlyList<int>? pageNumbers,
+        ConversionOptions? options = null,
+        OfdToPdfOptions? pdfOptions = null,
+        CancellationToken cancellationToken = default)
+    {
+        var conversionOptions = options ?? new ConversionOptions();
+        using var context = new ConversionContext(conversionOptions, cancellationToken);
+
+        context.ValidateInputFile(inputPath);
+        string fullOutputPath = context.ValidateOutputPath(outputPath, inputPath);
+
+        using var reader = new OFDReader(inputPath);
+        int pageCount = reader.GetNumberOfPages();
+        context.EnsurePageCount(pageCount);
+
+        int[] pages = PageBatch.Normalize(pageNumbers, pageCount);
+        context.EnsurePageCount(pages.Length);
+
+        return Render(context, reader, pages, fullOutputPath, pdfOptions);
+    }
+
     /// <summary>把指定页转换为单页 PDF 文件。</summary>
     public ConversionResult ConvertPage(
         string inputPath,

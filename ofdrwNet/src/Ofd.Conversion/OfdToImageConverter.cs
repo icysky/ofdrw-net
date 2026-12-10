@@ -101,6 +101,87 @@ public sealed class OfdToImageConverter
 
         return context.CreateResult(ConversionStatus.Succeeded, fullOutputPath, bytes.Length);
     }
+
+    /// <summary>
+    /// 批量转换指定页为多个位图文件：页码 1 起，可乱序、可重复；null/空 = 全部页。
+    /// 扩展名按 <see cref="OfdToImageOptions.Format"/> 决定（.png / .jpg）。
+    /// </summary>
+    public IReadOnlyList<ConversionResult> ConvertPages(
+        string inputPath,
+        IReadOnlyList<int>? pageNumbers,
+        string outputDirectory,
+        ConversionOptions? options = null,
+        OfdToImageOptions? imageOptions = null,
+        BatchOutputOptions? batchOptions = null,
+        CancellationToken cancellationToken = default)
+    {
+        var conversionOptions = options ?? new ConversionOptions();
+        using var context = new ConversionContext(conversionOptions, cancellationToken);
+
+        context.ValidateInputFile(inputPath);
+
+        using var reader = new OFDReader(inputPath);
+        int pageCount = reader.GetNumberOfPages();
+        context.EnsurePageCount(pageCount);
+
+        int[] pages = PageBatch.Normalize(pageNumbers, pageCount);
+        context.EnsurePageCount(pages.Length);
+
+        var rasterOptions = imageOptions ?? new OfdToImageOptions();
+        string extension = rasterOptions.Format == OfdRasterFormat.Png ? ".png" : ".jpg";
+        string[] paths = PageBatch.PreparePaths(context, inputPath, outputDirectory, pages, batchOptions, extension);
+        var results = new List<ConversionResult>(pages.Length);
+
+        for (int i = 0; i < pages.Length; i++)
+        {
+            context.ThrowIfCancellationRequested();
+
+            var diagnostics = new List<ConversionDiagnostic>();
+            var renderer = new OfdRasterRenderer(reader, rasterOptions, diagnostics, cancellationToken);
+            using var bitmap = renderer.Render(pages[i]);
+
+            if (rasterOptions.FailOnUnsupported && renderer.HasUnsupported)
+                throw new ConversionRejectedException(
+                    ConversionDiagnosticCodes.RasterUnsupportedElement,
+                    "存在无法可靠表达的图元，已按配置中止转换");
+
+            using var image = SKImage.FromBitmap(bitmap);
+            var format = rasterOptions.Format == OfdRasterFormat.Png
+                ? SKEncodedImageFormat.Png
+                : SKEncodedImageFormat.Jpeg;
+
+            using var data = image.Encode(format, rasterOptions.JpegQuality)
+                             ?? throw new IOException("位图编码失败");
+            byte[] bytes = data.ToArray();
+
+            context.EnsureOutputBytes(bytes.Length);
+            AtomicFileWriter.Write(
+                paths[i],
+                stream => stream.Write(bytes, 0, bytes.Length),
+                conversionOptions.Overwrite);
+
+            results.Add(new ConversionResult
+            {
+                Status = ConversionStatus.Succeeded,
+                OutputPath = paths[i],
+                OutputBytes = bytes.Length,
+                Elapsed = context.Elapsed,
+                Diagnostics = diagnostics.ToArray(),
+            });
+        }
+
+        return results;
+    }
+
+    /// <summary>整份 OFD 的每一页输出一个位图文件。</summary>
+    public IReadOnlyList<ConversionResult> ConvertAll(
+        string inputPath,
+        string outputDirectory,
+        ConversionOptions? options = null,
+        OfdToImageOptions? imageOptions = null,
+        BatchOutputOptions? batchOptions = null,
+        CancellationToken cancellationToken = default) =>
+        ConvertPages(inputPath, null, outputDirectory, options, imageOptions, batchOptions, cancellationToken);
 }
 
 /// <summary>单页 SkiaSharp 栅格化。</summary>
