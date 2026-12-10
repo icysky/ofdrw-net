@@ -6,7 +6,7 @@
 > [PORTING-NOTES.md](PORTING-NOTES.md)；许可与第三方声明见 [LICENSE](LICENSE)、[NOTICE](NOTICE)。
 
 - **类级 1:1 移植**：Java 侧 454 个类全部对应实现（`pkg` 中 3 个 DOM 工具类按等价能力合并）
-- **测试**：554 个测试（单元 + 端到端 + 功能矩阵 + 结构签名 golden + Java 对拍）
+- **测试**：617 个测试（单元 + 端到端 + 功能矩阵 + 结构签名 golden + Java 对拍）
   > 其中 2 个排版测试（`OpticalKerningTests`、`CanvasFontParsingTests`）需要自备仿宋字体；
   > 公开仓库不包含该字体，未放置字体时这两个测试会失败，见
   > [src/Ofd.Font/Assets/FangSong/README.md](src/Ofd.Font/Assets/FangSong/README.md)。
@@ -259,12 +259,23 @@ using var reader = new OFDReader("in.ofd");
 var page = new OfdToSvgConverter().RenderPage(reader, 1,
     new OfdToSvgOptions { BackgroundColor = "#FFFFFF" });
 File.WriteAllText("page-1.svg", page.Svg);
+
+// 多页批量：每页一个 SVG 文件；页码 1 起，可乱序、可重复
+var pages = new OfdToSvgConverter().ConvertPages("in.ofd",
+    new[] { 3, 1, 1 }, "out-svg",
+    batchOptions: new BatchOutputOptions { FilenamePattern = "page-{0:D3}" });
+new OfdToSvgConverter().ConvertAll("in.ofd", "out-svg"); // 等价于全部页
 ```
 
 单页自包含：字体与图片默认内嵌为 data URI；文本保留 DeltaX/DeltaY 与阅读方向。
 `CompositeObject`、文字裁剪、TTC 字体、TIFF/JPEG2000 图片会记录警告并跳过；
-`FailOnUnsupported = true` 时改为抛出 `ConversionRejectedException`。
-当前仅支持单页与灰度/RGB 颜色。
+`FailOnUnsupported = true` 时改为抛出 `ConversionRejectedException`。颜色仅支持灰度/RGB。
+
+批量导出的公共约定：`pageNumbers` 为 `null` 或空表示全部页；页码 1 起，允许乱序与重复；
+`BatchOutputOptions.FilenamePattern` 默认 `page-{0}`（支持 `{0:D3}`），
+`IndexBase = Sequence`（按导出顺序，允许重复页）或 `Page`（按源页码，重复页码会在写出前报
+`BATCH_OUTPUT_CONFLICT`）。所有输出路径在写第一个文件之前统一校验（目录、同输入、覆盖策略、重名），
+`IReadOnlyList<ConversionResult>` 的顺序与传入页码一致。
 
 ### 8. 纯文本 / 图片→OFD
 
@@ -298,6 +309,10 @@ new OfdToImageConverter().ConvertPage("in.ofd", 1, "page.jpg",
         Format = OfdRasterFormat.Jpeg,
         JpegQuality = 85
     });
+
+// 多页批量：每页一个文件，扩展名按 Format 决定（.png / .jpg）
+new OfdToImageConverter().ConvertPages("in.ofd", new[] { 3, 1, 1 }, "out-img");
+new OfdToImageConverter().ConvertAll("in.ofd", "out-img");
 ```
 
 使用 SkiaSharp 直接栅格化，不依赖 PDF 引擎；包内 JBIG2 会先解码再绘制。
@@ -315,9 +330,15 @@ var result = new OfdToPdfConverter().Convert("in.ofd", "out.pdf",
     new ConversionOptions { Overwrite = true },
     new OfdToPdfOptions { Title = "合同" });
 
-// 只导出指定页
+// 只导出指定页 → 单页 PDF
 new OfdToPdfConverter().ConvertPage("in.ofd", 1, "page-1.pdf");
+
+// 指定页序 → 仍然是一个多页 PDF（可乱序、重复，null/空 = 全部页）
+new OfdToPdfConverter().ConvertPages("in.ofd", "selected.pdf", new[] { 3, 1 });
 ```
+
+PDF 本身支持多页，因此页码选择只产生**一个文件**；SVG 与位图则按页拆成多个文件（见 §7/§9）。
+
 
 基于 **PDFsharp 6.2.4**（MIT）直接写矢量页，文字、路径、图片都保持矢量、可缩放。
 页面尺寸按毫米换算为点（A4 = 595.28 × 841.89 pt），图元 CTM 与裁剪区一并映射。

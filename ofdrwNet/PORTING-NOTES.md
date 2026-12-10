@@ -147,6 +147,12 @@
 
 - 新增 `OfdToSvgConverter` / `OfdToSvgOptions` / `SvgPageResult`（`Ofd.Conversion.Svg`）：
   `ConvertPage` 校验预算并原子写出单页 SVG；`RenderPage` 直接返回 SVG 字符串与诊断。
+  另有 `ConvertPages` / `ConvertAll`：页码 1 起、可乱序重复、null/空=全部页，每页一个 SVG 文件。
+- 批量公共层在 `PageBatch.cs`：`PageSelection.Normalize` 校验页码，`BatchOutputOptions`
+  提供 `FilenamePattern`（默认 `page-{0}`，支持 `{0:D3}`）与 `IndexBase`
+  （`Sequence` 按导出顺序 / `Page` 按源页码）；`PageBatch.PreparePaths` 先算全部路径并
+  统一校验目录、同输入、覆盖与重名，避免半批输出。新增 `BATCH_PATTERN_INVALID` /
+  `BATCH_OUTPUT_CONFLICT` 两个稳定诊断码。
 - 支持文本、路径、图片、CTM、透明度与裁剪；字体/图片默认以 data URI 内嵌（`@font-face` / `<image>`），
   文本保留 DeltaX/DeltaY 逐字定位与阅读方向旋转。
 - 无法可靠表达时记录 `SVG_*` 诊断并跳过：`CompositeObject`、文字裁剪、TTC 字体、未知图片格式、
@@ -167,6 +173,8 @@
 
 - 新增 `OfdToImageConverter` / `OfdToImageOptions` / `RasterPageResult`：使用 SkiaSharp
   直接栅格化单页，支持 PNG/JPEG、DPI、背景色、JPEG 质量与像素上限。
+  `ConvertPages` / `ConvertAll` 按页输出多个文件，扩展名由 `Format` 决定（`.png`/`.jpg`），
+  命名与预检复用 `PageBatch.cs`（与 SVG 批量一致）。
 - 路径、文本、图片、CTM、透明度与裁剪与 SVG 导出共用同一遍历器；包内 JBIG2 图像会先解码
   再绘制。`CompositeObject`、文字裁剪、HScale/CharDirection 等限制与 SVG 一致。
 - `MaxPixels` 默认 5000 万，超出以 `RASTER_PAGE_TOO_LARGE` 拒绝；`FailOnUnsupported=true`
@@ -175,7 +183,9 @@
 ### 3.13 OFD→PDF（P9-F）
 
 - 新增 `OfdToPdfConverter` / `OfdToPdfOptions`（`Ofd.Conversion.Pdf`）：`Convert` 输出整份
-  文档的单个 PDF，`ConvertPage` 输出指定单页；两者都走 `ConversionContext` 的预算校验、
+  文档的单个 PDF，`ConvertPage` 输出指定单页，`ConvertPages(input, output, pageNumbers, ...)`
+  按页码列表输出**一个多页 PDF**（1 起、可乱序重复、null/空=全部页，复用 `Render` 与
+  `PdfDocumentBuilder.Build(int[])`）；三者都走 `ConversionContext` 的预算校验、
   `FailOnUnsupported` 判定与 `AtomicFileWriter` 原子替换。
 - 使用 **PDFsharp 6.2.4**（MIT，原生 net10.0）直接写矢量页，不经栅格化：页面尺寸按毫米换算
   为点（`page.Width/Height = XUnit.FromMillimeter`），图元 CTM 先乘 72/25.4 再交给
